@@ -1,0 +1,651 @@
+# Checker-Tool scoring profile.
+#
+# How a score is built:
+#   contribution = weight x strength      (strength is 0..1, reported by the checker)
+#   score        = sum(contributions), clamped to 0..100
+# Negative weights are benign evidence (they can lower the score, never below 0).
+#
+# Verdict:
+#   score >= thresholds.malicious                  -> Malicious
+#   score >= thresholds.suspicious                 -> Suspicious
+#   enough sources vouched (clean.min_vouching)    -> Clean
+#   otherwise                                      -> Unknown  (never defaults to Clean)
+#
+# attack: MITRE ATT&CK technique IDs a signal is evidence of (shown in reports).
+#
+# Override this file with CHECKER_SCORING_CONFIG=/path/to/your.yaml
+
+version: 1
+
+thresholds:
+  malicious: 70
+  suspicious: 30
+
+clean:
+  # How many sources must have actually assessed the indicator (e.g. VirusTotal
+  # scanned it with enough engines, AbuseIPDB returned a profile) before a low
+  # score may be called Clean. "Not on a blocklist" never counts.
+  min_vouching_sources: 1
+
+confidence:
+  # Number of external sources that answered (found or not found).
+  medium_at: 2
+  high_at: 3
+
+signals:
+  # --- VirusTotal ---
+  vt.malicious_detections:
+    weight: 80
+    description: Engines on VirusTotal classifying the indicator as malicious (saturates, see params).
+  vt.suspicious_detections:
+    weight: 20
+    description: Engines on VirusTotal classifying the indicator as suspicious.
+  vt.negative_reputation:
+    weight: 15
+    description: Negative VirusTotal community reputation score.
+  vt.sandbox_network_contact:
+    weight: 15
+    description: When detonated in VirusTotal's sandboxes the file reached out to the network (C2/callback).
+    attack: ["T1071"]
+
+  # --- AbuseIPDB ---
+  abuseipdb.abuse_confidence:
+    weight: 75
+    description: AbuseIPDB abuse confidence score (0-100%).
+  abuseipdb.tor_node:
+    weight: 10
+    description: IP is a Tor exit node (context, not proof of malice).
+  abuseipdb.whitelisted:
+    weight: -20
+    description: AbuseIPDB marks the IP as whitelisted (known benign infrastructure).
+
+  # --- URLhaus (abuse.ch) ---
+  urlhaus.url_listed:
+    weight: 70
+    description: Exact URL is listed in URLhaus as a malware distribution URL.
+  urlhaus.url_online:
+    weight: 20
+    description: The listed URL was still online at last check.
+  urlhaus.host_listed:
+    weight: 45
+    description: Host has served malware URLs listed in URLhaus (saturates by URL count).
+  urlhaus.host_online_urls:
+    weight: 15
+    description: Host currently has online malware URLs.
+  urlhaus.host_listed_shared_platform:
+    weight: 5
+    description: Host is a shared platform (e.g. github.com); listings reflect abuse of the platform.
+  urlhaus.spamhaus_dbl:
+    weight: 35
+    description: Domain listed on Spamhaus DBL (as reported by URLhaus).
+  urlhaus.surbl:
+    weight: 25
+    description: Domain listed on SURBL (as reported by URLhaus).
+  urlhaus.payload_known:
+    weight: 85
+    description: File hash is a payload URLhaus has seen distributed by malware URLs.
+
+  # --- MalwareBazaar (abuse.ch) ---
+  malwarebazaar.known_sample:
+    weight: 90
+    description: Hash is a known malware sample in MalwareBazaar.
+
+  # --- urlscan.io (search of existing public scans; never submits) ---
+  urlscan.new_tls_certificate:
+    weight: 10
+    description: The site's TLS certificate was days old when last scanned (common for phishing kits).
+  urlscan.popular_domain:
+    weight: -5
+    description: Popular site (Umbrella top list). Weak benign signal; popular sites get abused too.
+
+  # --- ThreatFox (abuse.ch IOC database) ---
+  threatfox.listed:
+    weight: 75
+    description: Indicator is listed in ThreatFox (malware/C2 IOC database); strength scales with abuse confidence.
+    attack: []
+  threatfox.botnet_c2:
+    weight: 15
+    description: ThreatFox classifies the indicator as botnet command-and-control infrastructure.
+    attack: ["T1071"]
+
+  # --- crt.sh (Certificate Transparency) ---
+  crtsh.recent_certificate:
+    weight: 10
+    description: A TLS certificate for the domain was issued very recently (common for phishing kits).
+
+  # --- RDAP (domain registration) ---
+  rdap.domain_very_new:
+    weight: 30
+    description: Domain registered very recently (see params.rdap.very_new_days).
+  rdap.domain_new:
+    weight: 15
+    description: Domain registered recently (see params.rdap.new_days).
+  rdap.domain_established:
+    weight: -5
+    description: Domain registered long ago. Weak benign signal; old domains get compromised too.
+
+  # --- Mail DNS (MX/SPF/DMARC via DNS-over-HTTPS) ---
+  maildns.domain_not_found:
+    weight: 45
+    description: The sender domain does not exist in DNS.
+  maildns.no_mx:
+    weight: 25
+    description: The domain cannot receive mail (no MX or null MX); replies go nowhere.
+  maildns.spf_permissive:
+    weight: 10
+    description: SPF '+all' lets any server send as the domain.
+  maildns.no_spf:
+    weight: 5
+    description: No SPF record published.
+  maildns.no_dmarc:
+    weight: 5
+    description: No DMARC policy published.
+  maildns.dmarc_enforced:
+    weight: -5
+    description: DMARC p=reject/quarantine makes exact-domain spoofing hard. Weak benign signal.
+
+  # --- Email address (local) ---
+  email.disposable_domain:
+    weight: 40
+    attack: [T1585.002]
+    description: Address uses a disposable (throwaway) email provider.
+  email.free_provider:
+    weight: 10
+    attack: [T1585.002]
+    description: Free webmail address; context for impersonation/BEC, not malicious by itself.
+
+  # --- Lookalike domains (local) ---
+  lookalike.homoglyph:
+    weight: 50
+    attack: [T1583.001]
+    description: Domain imitates a protected domain using lookalike characters.
+  lookalike.typosquat:
+    weight: 45
+    attack: [T1583.001]
+    description: Domain is a 1-2 character misspelling of a protected domain.
+  lookalike.brand_in_subdomain:
+    weight: 30
+    attack: [T1583.001]
+    description: Protected brand name used in the subdomain of an unrelated domain.
+  lookalike.brand_in_domain:
+    weight: 25
+    attack: [T1583.001]
+    description: Domain embeds a protected brand name (e.g. brand-login.com).
+  lookalike.tld_swap:
+    weight: 10
+    description: Same name as a protected domain under another suffix; often the brand's own.
+
+  # --- .eml analysis: headers ---
+  email.dmarc_fail:
+    weight: 40
+    attack: [T1566]
+    description: DMARC failed for the From domain.
+  email.spf_fail:
+    weight: 25
+    attack: [T1566]
+    description: SPF failed (softfail = half strength).
+  email.dkim_fail:
+    weight: 20
+    attack: [T1566]
+    description: DKIM signature failed.
+  email.auth_missing:
+    weight: 5
+    description: No authentication results in the headers (exported without them, or never checked).
+  email.display_name_spoof:
+    weight: 35
+    attack: [T1656]
+    description: Display name claims a brand or another address that the real sender doesn't match.
+  email.reply_to_mismatch:
+    weight: 25
+    attack: [T1656]
+    description: Replies go to a different domain (or a different free-mail account) than the sender.
+  email.return_path_mismatch:
+    weight: 5
+    description: Envelope sender differs from From. Common with legit mailing services; weak.
+
+  # --- .eml analysis: content ---
+  email.link_text_mismatch:
+    weight: 40
+    attack: [T1566.002]
+    description: A link's visible text names a different domain than where it really goes.
+  email.html_form:
+    weight: 20
+    attack: [T1566.002]
+    description: The email body contains an HTML form (credential harvesting pattern).
+
+  # --- .eml analysis: attachments ---
+  email.executable_attachment:
+    weight: 60
+    attack: [T1566.001, T1204.002]
+    description: Executable or script attachment (by extension or by content).
+  email.filename_spoofing:
+    weight: 50
+    attack: [T1036.002]
+    description: Attachment name uses invisible/bidi characters to fake its extension.
+  email.double_extension:
+    weight: 40
+    attack: [T1036.007]
+    description: Attachment name hides a dangerous extension behind a harmless one (invoice.pdf.exe).
+  email.attachment_type_mismatch:
+    weight: 35
+    attack: [T1036.008]
+    description: Attachment content doesn't match its extension (e.g. a ".pdf" that is HTML or a program).
+  email.risky_attachment:
+    weight: 30
+    attack: [T1566.001, T1553.005]
+    description: Attachment type often abused to deliver malware (ISO/IMG, OneNote, HTML, macro docs, archives).
+
+  # --- .eml analysis: extracted indicators ---
+  email.contains_malicious:
+    weight: 85
+    description: A link or attachment from the email was assessed Malicious.
+  email.contains_suspicious:
+    weight: 35
+    description: A link or attachment from the email was assessed Suspicious.
+  email.context_malicious:
+    weight: 40
+    description: The sender address or a relay IP was assessed Malicious (context, not payload).
+  email.context_suspicious:
+    weight: 15
+    description: The sender address or a relay IP was assessed Suspicious.
+
+  # --- Files: static analysis (Phase 3; parsed in the sandbox, never executed) ---
+  file.yara_match:
+    weight: 70
+    description: A YARA rule matched; strength = the rule's own score (0-100) / 100.
+  file.contains_malicious:
+    weight: 85
+    description: Something inside the file (member hash, URL, IP) was assessed Malicious.
+  file.contains_suspicious:
+    weight: 35
+    description: Something inside the file was assessed Suspicious.
+  file.contains_executable:
+    weight: 45
+    attack: [T1204.002]
+    description: Archive/document/notebook contains a program, script or shortcut.
+  file.contains_risky_file:
+    weight: 20
+    attack: [T1553.005]
+    description: Container holds an HTML, SVG, ISO or OneNote file (common lure formats).
+  file.double_extension:
+    weight: 40
+    attack: [T1036.007]
+    description: Name hides a dangerous extension behind a harmless one (invoice.pdf.exe).
+  file.filename_spoofing:
+    weight: 50
+    attack: [T1036.002]
+    description: Name uses invisible/bidi characters to fake its extension.
+  file.type_mismatch:
+    weight: 35
+    attack: [T1036.008]
+    description: Content doesn't match the extension (an HTML page named .pdf, a program named .jpg).
+  file.archive_encrypted:
+    weight: 25
+    attack: [T1027.013]
+    description: Password-protected archive (hides contents from mail scanners); weaker if we opened it.
+  file.archive_bomb:
+    weight: 50
+    description: Decompression bomb or archive exceeding unpacking limits.
+  file.archive_path_traversal:
+    weight: 40
+    description: Archive entry tries to write outside its folder (../ or absolute path).
+  file.macro_autoexec_suspicious:
+    weight: 70
+    attack: [T1059.005, T1204.002]
+    description: Macro runs on open and writes files or runs commands (or Excel 4.0 macros).
+  file.macro_suspicious:
+    weight: 40
+    attack: [T1059.005]
+    description: Macro writes files or runs commands, but needs a click.
+  file.macro_present:
+    weight: 15
+    description: Document contains macros (no suspicious behaviour found).
+  file.macro_obfuscation:
+    weight: 25
+    attack: [T1027]
+    description: Macro code is obfuscated.
+  file.office_external_reference:
+    weight: 60
+    attack: [T1221]
+    description: Document fetches a remote template/object when opened (remote template injection).
+  file.office_dde:
+    weight: 55
+    attack: [T1559.002]
+    description: DDE field that can run commands without macros.
+  file.office_embedded_object:
+    weight: 20
+    attack: [T1027.009]
+    description: Embedded object or packaged file (analyzed as an item inside).
+  file.office_equation_exploit:
+    weight: 65
+    attack: [T1203]
+    description: Equation Editor object (CVE-2017-11882 / CVE-2018-0802 exploit carrier).
+  file.office_encrypted:
+    weight: 20
+    attack: [T1027.013]
+    description: Password-encrypted document; weaker if we opened it with a known password.
+  file.pdf_javascript:
+    weight: 45
+    attack: [T1059.007]
+    description: PDF contains JavaScript (or RichMedia).
+  file.pdf_auto_action:
+    weight: 25
+    description: PDF runs an action on open (full strength together with JavaScript or /Launch).
+  file.pdf_launch:
+    weight: 60
+    attack: [T1204.002]
+    description: PDF /Launch action can start a program.
+  file.pdf_embedded_file:
+    weight: 30
+    attack: [T1027.009]
+    description: PDF carries an embedded file.
+  file.pdf_form_submit:
+    weight: 20
+    description: PDF form submits data to a server.
+  file.pdf_name_obfuscation:
+    weight: 35
+    attack: [T1027]
+    description: PDF keywords hex-obfuscated to evade scanners.
+  file.pe_injection_imports:
+    weight: 40
+    attack: [T1055]
+    description: Program imports the API set used for process injection.
+  file.pe_downloader_imports:
+    weight: 25
+    attack: [T1105]
+    description: Program imports download APIs (stronger with process-start APIs).
+  file.pe_packed:
+    weight: 25
+    attack: [T1027.002]
+    description: Packed/encrypted program sections.
+  file.pe_suspicious_timestamp:
+    weight: 5
+    description: Forged or zeroed compile time.
+  file.script_downloader:
+    weight: 50
+    attack: [T1105]
+    description: Script downloads content from the internet.
+  file.script_execution:
+    weight: 25
+    attack: [T1059]
+    description: Script runs commands/programs (or the file is an HTA application).
+  file.script_encoded_powershell:
+    weight: 55
+    attack: [T1059.001, T1027.010]
+    description: Base64-encoded PowerShell command (decoded and re-scanned).
+  file.script_obfuscation:
+    weight: 30
+    attack: [T1027.010]
+    description: Obfuscated script (several independent obfuscation markers).
+  file.lolbin_abuse:
+    weight: 50
+    attack: [T1218, T1564.003]
+    description: Abuse of built-in Windows tools (certutil, mshta, regsvr32, hidden windows, Defender exclusions...).
+  file.exfil_endpoint:
+    weight: 45
+    attack: [T1567]
+    description: Telegram bot / Discord or Slack webhook endpoint (stealers, phishing kits).
+  file.lnk_command:
+    weight: 60
+    attack: [T1204.002, T1059]
+    description: Shortcut launches a command interpreter (weaker without arguments).
+  file.html_smuggling:
+    weight: 65
+    attack: [T1027.006]
+    description: HTML smuggling (payload decoded and analyzed as an item inside).
+  file.html_credential_form:
+    weight: 45
+    attack: [T1566.001]
+    description: Local HTML/SVG page asks for a password (full strength if it sends it somewhere).
+  file.html_obfuscation:
+    weight: 25
+    attack: [T1027]
+    description: Obfuscated JavaScript in an HTML file.
+  file.html_redirect:
+    weight: 15
+    description: HTML file redirects the browser elsewhere.
+  file.svg_script:
+    weight: 40
+    attack: [T1059.007]
+    description: SVG image contains script.
+  file.analysis_truncated:
+    weight: 10
+    description: Limits stopped the analysis early (huge/complex file or too many items); it may hide more.
+  file.onenote_embedded_file:
+    weight: 30
+    attack: [T1027.009]
+    description: OneNote notebook carries embedded files (analyzed as items inside).
+
+  # --- Local heuristics (no network) ---
+  heuristic.userinfo_in_url:
+    weight: 25
+    attack: [T1036]
+    description: URL contains user@host syntax, a classic trick to disguise the real host.
+  heuristic.ip_literal_host:
+    weight: 15
+    description: URL points to a raw IP address instead of a domain name.
+  heuristic.punycode_domain:
+    weight: 15
+    attack: [T1583.001]
+    description: Internationalized (punycode) domain; check for lookalike characters.
+  heuristic.non_standard_port:
+    weight: 5
+    description: URL uses a non-standard port.
+  heuristic.deep_subdomains:
+    weight: 5
+    description: Unusually many subdomain levels (common in phishing hostnames).
+
+params:
+  virustotal:
+    malicious_saturation: 10    # detections at which the signal reaches full strength
+    suspicious_saturation: 5
+    reputation_saturation: 50   # reputation of -50 or lower = full strength
+    min_engines_to_vouch: 10    # engines that must have analysed it to count as "assessed"
+    max_labels: 5               # engine labels kept as evidence
+  abuseipdb:
+    max_age_days: 90            # API accepts 1-365
+  urlhaus:
+    host_url_saturation: 5
+    shared_platforms:
+      - github.com
+      - githubusercontent.com
+      - gitlab.com
+      - bitbucket.org
+      - google.com
+      - googleusercontent.com
+      - googleapis.com
+      - dropbox.com
+      - dropboxusercontent.com
+      - onedrive.live.com
+      - 1drv.ms
+      - sharepoint.com
+      - discordapp.com
+      - discord.com
+      - cdn.discordapp.com
+      - mediafire.com
+      - transfer.sh
+      - pastebin.com
+      - amazonaws.com
+      - cloudfront.net
+      - azureedge.net
+      - blob.core.windows.net
+      - firebasestorage.googleapis.com
+      - web.app
+      - pages.dev
+      - workers.dev
+      - vercel.app
+      - netlify.app
+      - herokuapp.com
+  urlscan:
+    size: 20                    # results per search (anonymous max 100)
+    new_tls_days: 7
+    popular_rank: 100000
+  crtsh:
+    new_cert_days: 7            # a cert younger than this is a weak suspicious signal
+  rdap:
+    very_new_days: 30
+    new_days: 180
+    established_days: 730
+    max_redirects: 3
+  heuristics:
+    max_subdomain_depth: 4
+  emailchecks:
+    # Free webmail: anyone can create an address. Doesn't count as bad by itself,
+    # but a free-mail domain's good reputation never vouches for one mailbox.
+    free_providers:
+      - gmail.com
+      - googlemail.com
+      - outlook.com
+      - hotmail.com
+      - live.com
+      - msn.com
+      - yahoo.com
+      - ymail.com
+      - rocketmail.com
+      - aol.com
+      - icloud.com
+      - me.com
+      - mac.com
+      - proton.me
+      - protonmail.com
+      - pm.me
+      - tutanota.com
+      - tuta.io
+      - gmx.com
+      - gmx.net
+      - gmx.de
+      - web.de
+      - mail.com
+      - zoho.com
+      - yandex.com
+      - yandex.ru
+      - mail.ru
+      - inbox.ru
+      - list.ru
+      - bk.ru
+      - rambler.ru
+      - qq.com
+      - 163.com
+      - 126.com
+      - sina.com
+      - naver.com
+      - hanmail.net
+      - rediffmail.com
+      - libero.it
+      - orange.fr
+      - laposte.net
+      - t-online.de
+      - seznam.cz
+      - wp.pl
+      - o2.pl
+      - interia.pl
+      - fastmail.com
+      - hey.com
+  lookalike:
+    # Brands phishers imitate most. Add your own organisation's domains with
+    # CHECKER_PROTECTED_DOMAINS (env) rather than editing this list.
+    protected_domains:
+      - microsoft.com
+      - outlook.com
+      - sharepoint.com
+      - onedrive.com
+      - google.com
+      - gmail.com
+      - youtube.com
+      - apple.com
+      - icloud.com
+      - paypal.com
+      - amazon.com
+      - netflix.com
+      - facebook.com
+      - instagram.com
+      - whatsapp.com
+      - linkedin.com
+      - dropbox.com
+      - docusign.com
+      - adobe.com
+      - dhl.com
+      - fedex.com
+      - ups.com
+      - usps.com
+      - chase.com
+      - wellsfargo.com
+      - bankofamerica.com
+      - citibank.com
+      - hsbc.com
+      - americanexpress.com
+      - coinbase.com
+      - binance.com
+      - metamask.io
+      - github.com
+      - zoom.us
+      - salesforce.com
+      - steamcommunity.com
+    # Real domains owned by those brands (or that legitimately contain their names).
+    known_legitimate:
+      - microsoftonline.com
+      - office.com
+      - office365.com
+      - live.com
+      - azure.com
+      - windows.net
+      - googleapis.com
+      - googleusercontent.com
+      - googlemail.com
+      - google-analytics.com
+      - googletagmanager.com
+      - youtube-nocookie.com
+      - icloud-content.com
+      - paypalobjects.com
+      - amazonaws.com
+      - amazontrust.com
+      - facebookmail.com
+      - github.io
+      - githubusercontent.com
+      - githubassets.com
+      - docusign.net
+      - dropboxusercontent.com
+      - adobelogin.com
+    # Brand names at least this long are also matched inside longer labels
+    # (paypalsecure.com); shorter ones only as a separate token (dhl-track.com).
+    min_embed_length: 6
+
+sources:
+  # cache_ttl: seconds a successful/not-found answer is reused.
+  # rate_limit_per_minute: local guard so one busy session can't burn the daily quota.
+  virustotal:
+    cache_ttl: 21600
+    rate_limit_per_minute: 4    # public API: 4/min, 500/day
+  abuseipdb:
+    cache_ttl: 21600
+    rate_limit_per_minute: 30   # free tier: 1,000 checks/day
+  urlhaus:
+    cache_ttl: 3600
+    rate_limit_per_minute: 60
+  malwarebazaar:
+    cache_ttl: 21600
+    rate_limit_per_minute: 60
+  urlscan:
+    cache_ttl: 21600
+    rate_limit_per_minute: 25   # anonymous: 30/min, 500/day per IP
+  threatfox:
+    cache_ttl: 3600
+    rate_limit_per_minute: 60
+  crtsh:
+    cache_ttl: 21600
+    rate_limit_per_minute: 30   # public service: be gentle
+  rdap:
+    cache_ttl: 86400
+    rate_limit_per_minute: 30
+  maildns:
+    cache_ttl: 3600
+    rate_limit_per_minute: 60
+  heuristics:
+    cache_ttl: 0
+    rate_limit_per_minute: 0    # 0 = unlimited
+  emailchecks:
+    cache_ttl: 0
+    rate_limit_per_minute: 0
+  lookalike:
+    cache_ttl: 0
+    rate_limit_per_minute: 0

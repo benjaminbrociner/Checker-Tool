@@ -1,0 +1,97 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "checker-tool"
+version = "0.1.0"
+description = "Threat triage for SOC analysts: score URLs, domains, IPs and hashes with transparent evidence."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+dependencies = [
+    "httpx>=0.27,<1",
+    "pydantic>=2.9,<3",
+    "pydantic-settings>=2.5,<3",
+    "typer>=0.12",
+    "rich>=13",
+    "structlog>=24",
+    "PyYAML>=6",
+    "tldextract>=5.1",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    # Phase 3: file static analysis (only ever run inside the sandbox worker)
+    "yara-python>=4.5",
+    "oletools>=0.60",
+    "pefile>=2024.8",
+    "py7zr>=1.0",
+]
+
+[project.optional-dependencies]
+# Optional cracking add-ons (the built-in engine needs none of these).
+# AES-encrypted ZIPs and encrypted PDFs. John the Ripper is a system package
+# (sudo apt install john), not a pip dependency.
+crack = [
+    "pyzipper>=0.3",
+    "pikepdf>=8",
+]
+dev = [
+    "pytest>=8",
+    "pytest-asyncio>=0.24",
+    "respx>=0.21",
+    "ruff>=0.6",
+    "mypy>=1.11",
+    "types-PyYAML",
+]
+
+[project.scripts]
+checker = "checker.cli:app"
+checker-app = "checker.web.launcher:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/checker"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+asyncio_mode = "auto"
+filterwarnings = [
+    # oletools' use of pyparsing; harmless, and silenced in the sandbox worker too.
+    "ignore::Warning:oletools.*",
+]
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF", "ASYNC"]
+ignore = [
+    "S101",   # assert is fine in tests
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S105", "S106", "S108", "S603", "S607", "RUF001", "RUF003"]
+# Lookalike detection is about confusable characters; they're intentional here.
+"src/checker/lookalike.py" = ["RUF001", "RUF002"]
+# "/tmp" here is the sandbox's own private tmpfs, not the host's.
+"src/checker/files/sandbox.py" = ["S108"]
+
+[tool.mypy]
+python_version = "3.12"
+strict = true
+plugins = ["pydantic.mypy"]
+mypy_path = "src"
+
+
+[[tool.mypy.overrides]]
+# Parsers without type information; only used inside the sandbox worker.
+module = ["yara", "pefile", "oletools.*", "olefile", "msoffcrypto", "msoffcrypto.*", "py7zr", "py7zr.*", "pyzipper", "pikepdf"]
+ignore_missing_imports = true
+follow_untyped_imports = false
+
+[[tool.mypy.overrides]]
+module = ["tldextract.*", "respx.*"]
+ignore_missing_imports = true

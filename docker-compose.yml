@@ -1,0 +1,25 @@
+services:
+  checker:
+    build: .
+    # Also used as the file-analysis sandbox image (CHECKER_SANDBOX=docker).
+    image: checker-tool:latest
+    env_file:
+      - path: .env
+        required: false
+    # Loopback only: the HUD has no authentication.
+    ports:
+      - "127.0.0.1:8765:8765"
+    volumes:
+      - checker-data:/data
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 128
+    restart: unless-stopped
+
+volumes:
+  checker-data:

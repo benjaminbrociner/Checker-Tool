@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Checker-Tool</title>
+  <link rel="icon" href="/static/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="/static/icon.svg" alt="" width="26" height="26">
+      <span class="brand-name">Checker-Tool</span>
+      <span class="brand-tag">threat triage</span>
+    </div>
+    <div id="sources" class="sources" aria-label="Data sources"></div>
+  </header>
+
+  <main class="layout">
+    <section class="console" aria-label="Scanner">
+      <form id="scan-form" class="scan" autocomplete="off" novalidate>
+        <label for="indicator" class="sr-only">Indicator</label>
+        <div class="scan-input">
+          <span class="prompt" aria-hidden="true">&gt;</span>
+          <input id="indicator" type="text" spellcheck="false" autocapitalize="off"
+                 maxlength="2048" required
+                 placeholder="Paste a URL, domain, IP, email address or hash (defanged is fine)">
+          <kbd class="hint-key" title="Press / to focus">/</kbd>
+        </div>
+        <label for="type" class="sr-only">Indicator type</label>
+        <select id="type">
+          <option value="">Auto-detect</option>
+          <option value="url">URL</option>
+          <option value="domain">Domain</option>
+          <option value="ip">IP</option>
+          <option value="hash">Hash</option>
+          <option value="email">Email</option>
+        </select>
+        <label class="toggle" title="Ignore cached results and query sources again">
+          <input type="checkbox" id="fresh"> <span>Fresh</span>
+        </label>
+        <button type="submit" id="scan-btn" class="btn-primary">Scan</button>
+        <button type="button" id="eml-btn" class="btn-secondary"
+                title="Analyze a file or an email (.eml). You can also drop it anywhere on this window.">Open file</button>
+        <label class="toggle" title="For files and emails: analyze locally only. Nothing is looked up anywhere.">
+          <input type="checkbox" id="offline"> <span>Offline</span>
+        </label>
+        <button type="button" id="bulk-toggle" class="btn-ghost" aria-expanded="false" aria-controls="bulk-panel"
+                title="Paste an alert, report or log: every indicator in it is scanned">Bulk</button>
+        <button type="button" id="decrypt-toggle" class="btn-ghost" aria-expanded="false" aria-controls="decrypt-panel"
+                title="Unlock a password-protected file or crack password hashes, offline">Decrypt</button>
+        <button type="button" id="decode-toggle" class="btn-ghost" aria-expanded="false" aria-controls="decode-panel"
+                title="Decode / deobfuscate an encoded payload (base64, gzip, XOR, PowerShell -enc…)">Decode</button>
+        <button type="button" id="alert-toggle" class="btn-ghost" aria-expanded="false" aria-controls="alert-panel"
+                title="Paste a raw SIEM/SOAR alert (JSON, CEF, LEEF, syslog): extract its indicators and triage">Alert</button>
+        <button type="button" id="twist-toggle" class="btn-ghost" aria-expanded="false" aria-controls="twist-panel"
+                title="Find typosquats / look-alike domains of a brand you protect (dnstwist-style)">Typosquat</button>
+        <button type="button" id="setup-toggle" class="btn-ghost" aria-expanded="false" aria-controls="setup-panel"
+                title="What's working on this machine, what's missing, and the command to get it">Setup</button>
+        <input type="file" id="eml-file" hidden>
+        <input type="file" id="crack-file" hidden>
+      </form>
+
+      <section id="bulk-panel" class="panel bulk" hidden aria-label="Bulk scan">
+        <label for="bulk-text" class="bulk-label">Paste text with indicators (defanged is fine). Up to 50 are scanned; each lands in History.</label>
+        <textarea id="bulk-text" rows="6" spellcheck="false" maxlength="200000"
+                  placeholder="e.g. an alert body, a threat report, a log excerpt"></textarea>
+        <div class="bulk-actions">
+          <button type="button" id="bulk-btn" class="btn-primary">Scan all</button>
+          <span id="bulk-summary" class="muted"></span>
+        </div>
+        <ol id="bulk-results" class="bulk-results"></ol>
+      </section>
+
+      <section id="decrypt-panel" class="panel bulk" hidden aria-label="Decrypt">
+        <p class="bulk-label">Offline only — the file and the hashes never leave this machine. Nothing contacts the target.</p>
+        <div class="decrypt-grid">
+          <div class="decrypt-col">
+            <h3 class="decrypt-h">Unlock a file</h3>
+            <p class="muted small">Password-protected ZIP, 7z, Office or PDF. Tries the built-in list, passwords from context, then your wordlist.</p>
+            <div class="bulk-actions">
+              <button type="button" id="crack-file-btn" class="btn-secondary">Choose file</button>
+              <input id="crack-context" type="text" class="history-search" placeholder="Hints: company, sender (comma-separated)" maxlength="400">
+            </div>
+            <div id="crack-file-result" class="crack-result" hidden></div>
+          </div>
+          <div class="decrypt-col">
+            <h3 class="decrypt-h">Crack hashes</h3>
+            <p class="muted small">One hash per line. MD5 · SHA-1/256/512 · NTLM built in; bcrypt and friends need the John add-on.</p>
+            <textarea id="hash-text" rows="4" spellcheck="false" maxlength="200000" placeholder="e.g. an NTLM dump, or 8846f7eaee8fb117ad06bdd830b7586c"></textarea>
+            <div class="bulk-actions">
+              <button type="button" id="hash-btn" class="btn-primary">Crack</button>
+              <input id="hash-context" type="text" class="history-search" placeholder="Hints (comma-separated)" maxlength="400">
+              <span id="hash-summary" class="muted"></span>
+            </div>
+            <ol id="hash-results" class="bulk-results"></ol>
+          </div>
+        </div>
+        <div id="addons-strip" class="addons-strip" hidden></div>
+      </section>
+
+      <section id="decode-panel" class="panel bulk" hidden aria-label="Decode">
+        <p class="bulk-label">Paste an encoded payload — it's auto-decoded offline (base64, gzip, hex, URL, XOR, PowerShell <code>-enc</code>, UTF-16, JWT, char-codes, ROT…). Found indicators can be scanned.</p>
+        <textarea id="decode-text" rows="5" spellcheck="false" maxlength="1000000" placeholder="e.g. a base64 blob from a macro, or powershell -enc …"></textarea>
+        <div class="bulk-actions">
+          <button type="button" id="decode-btn" class="btn-primary">Decode</button>
+          <span id="decode-recipe" class="muted"></span>
+        </div>
+        <pre id="decode-output" class="body-preview" hidden></pre>
+        <div id="decode-iocs" class="decode-iocs" hidden></div>
+      </section>
+
+      <section id="alert-panel" class="panel bulk" hidden aria-label="Alert triage">
+        <label for="alert-text" class="bulk-label">Paste a raw alert from your SIEM or SOAR — JSON, CEF, LEEF or syslog. Its indicators are pulled out (with their roles) and triaged.</label>
+        <textarea id="alert-text" rows="6" spellcheck="false" maxlength="1000000" placeholder="CEF:0|Vendor|Product|… or {&quot;rule&quot;:&quot;…&quot;,&quot;src_ip&quot;:&quot;…&quot;}"></textarea>
+        <div class="bulk-actions">
+          <button type="button" id="alert-btn" class="btn-primary">Triage</button>
+          <span id="alert-meta" class="muted"></span>
+        </div>
+        <div id="alert-verdict" class="alert-verdict" hidden></div>
+        <ol id="alert-results" class="bulk-results"></ol>
+        <ul id="alert-actions" class="notes" hidden></ul>
+      </section>
+
+      <section id="twist-panel" class="panel bulk" hidden aria-label="Typosquat finder">
+        <label for="twist-domain" class="bulk-label">Enter a domain you protect — Checker-Tool generates the look-alikes an attacker would register (homoglyphs, typos, TLD swaps, "login-"/"-secure"…). Nothing is contacted. Tick "scan" to passively check which exist.</label>
+        <div class="bulk-actions">
+          <input id="twist-domain" type="text" class="history-search twist-input" placeholder="e.g. your-company.com" maxlength="253" spellcheck="false" autocomplete="off">
+          <label class="toggle"><input type="checkbox" id="twist-check"> <span>scan them</span></label>
+          <button type="button" id="twist-btn" class="btn-primary">Find</button>
+          <span id="twist-meta" class="muted"></span>
+        </div>
+        <ol id="twist-results" class="bulk-results"></ol>
+      </section>
+
+      <section id="setup-panel" class="panel bulk" hidden aria-label="Setup and health">
+        <div class="bulk-actions">
+          <strong>This machine</strong>
+          <span id="setup-summary" class="muted"></span>
+          <button type="button" id="setup-refresh" class="btn-ghost">Refresh</button>
+        </div>
+        <div id="setup-checks" class="setup-checks"></div>
+        <div class="setup-addons-head">
+          <label class="bulk-label setup-addons-label">Optional tools — Checker-Tool needs none of them; each one unlocks more. Run a command in your terminal, then Refresh.</label>
+          <button type="button" id="setup-copy-all" class="btn-ghost" hidden>Copy all install commands</button>
+        </div>
+        <div id="setup-addons" class="setup-addons"></div>
+      </section>
+
+      <div id="error" class="banner banner-error" role="alert" hidden></div>
+      <div id="keys-banner" class="banner banner-info" hidden></div>
+
+      <div id="empty" class="empty">
+        <div class="radar" aria-hidden="true"><span></span></div>
+        <h1>Ready for an indicator</h1>
+        <p>Every verdict shows the evidence behind it. Lookups only: nothing you scan is
+          submitted to third parties.</p>
+        <ul class="examples">
+          <li><span class="chip">URL</span> hxxps://login-example[.]com/verify</li>
+          <li><span class="chip">IP</span> 185.220.101.1</li>
+          <li><span class="chip">Hash</span> MD5 · SHA1 · SHA256</li>
+          <li><span class="chip">Email</span> ceo@company-lookalike[.]com</li>
+          <li><span class="chip">.eml</span> drop an email file anywhere on this window</li>
+          <li><span class="chip">File</span> drop any file: analyzed in a sandbox, never run or uploaded</li>
+        </ul>
+      </div>
+
+      <div id="loading" class="loading" hidden>
+        <div class="scanline" aria-hidden="true"></div>
+        <p id="loading-text" role="status" aria-live="polite">Querying sources…</p>
+      </div>
+      <p id="sr-status" class="sr-only" role="status" aria-live="polite"></p>
+
+      <article id="result" class="result" hidden>
+        <div id="child-nav" class="child-nav" hidden>
+          <button type="button" id="back-to-email" class="btn-ghost">← Back</button>
+          <span id="child-context" class="muted"></span>
+        </div>
+        <div class="verdict-card">
+          <div class="gauge" aria-hidden="true">
+            <svg viewBox="0 0 120 120" width="132" height="132">
+              <circle class="gauge-track" cx="60" cy="60" r="52"></circle>
+              <circle id="gauge-value" class="gauge-value" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <div class="gauge-label"><span id="score">0</span><small>/100</small></div>
+          </div>
+          <div class="verdict-info">
+            <div class="verdict-line">
+              <span id="verdict" class="verdict">Unknown</span>
+              <span id="confidence" class="pill"></span>
+              <span id="ind-type" class="pill"></span>
+            </div>
+            <div class="ioc-line">
+              <code id="ioc" class="ioc"></code>
+              <button type="button" id="copy-ioc" class="btn-ghost" title="Copy defanged indicator">Copy</button>
+            </div>
+            <p id="summary" class="summary"></p>
+            <p id="sightings" class="sightings" hidden></p>
+            <div id="attack-row" class="attack-row" hidden aria-label="MITRE ATT&amp;CK techniques"></div>
+            <p id="generated" class="meta"></p>
+            <div id="export-row" class="export-row" hidden>
+              <span class="muted small">Export</span>
+              <a id="export-md" class="btn-ghost" download>Markdown</a>
+              <a id="export-csv" class="btn-ghost" download>IOC CSV</a>
+              <a id="export-stix" class="btn-ghost" download>STIX 2.1</a>
+              <a id="export-blocklist" class="btn-ghost" download>Blocklist</a>
+              <a id="export-suricata" class="btn-ghost" download>Suricata</a>
+              <a id="export-attack" class="btn-ghost" download>ATT&amp;CK</a>
+              <a id="export-sigma" class="btn-ghost" download>Sigma</a>
+              <a id="export-yara" class="btn-ghost" download>YARA</a>
+              <label class="muted small tlp-pick">TLP
+                <select id="export-tlp" aria-label="TLP marking for exports">
+                  <option value="none">none</option>
+                  <option value="clear">CLEAR</option>
+                  <option value="green">GREEN</option>
+                  <option value="amber">AMBER</option>
+                  <option value="amber+strict">AMBER+STRICT</option>
+                  <option value="red">RED</option>
+                </select>
+              </label>
+            </div>
+            <div id="active-row" class="active-row" hidden>
+              <button type="button" id="active-submit-btn" class="btn-active"
+                      title="Active: urlscan's browser will visit the target. Not passive.">⚡ Request live scan (active)</button>
+              <span class="muted small">urlscan visits the target — not passive</span>
+            </div>
+            <div id="active-result" class="crack-result" hidden></div>
+          </div>
+        </div>
+
+        <section id="email-panel" class="panel" hidden>
+          <h2>Message</h2>
+          <div id="auth-row" class="auth-row"></div>
+          <dl id="email-headers" class="facts email-facts"></dl>
+        </section>
+
+        <section id="file-panel" class="panel" hidden>
+          <h2>File <span class="count">parsed in a sandbox, never executed or uploaded</span></h2>
+          <dl id="file-facts" class="facts email-facts"></dl>
+        </section>
+
+        <section id="children-panel" class="panel" hidden>
+          <h2><span id="children-title">Indicators found in this email</span> <span id="children-count" class="count"></span></h2>
+          <div id="children" class="children"></div>
+        </section>
+
+        <section class="panel">
+          <h2>Evidence <span id="signal-count" class="count"></span></h2>
+          <div id="signals" class="signals"></div>
+          <p id="no-signals" class="muted" hidden>No risk signals were raised.</p>
+        </section>
+
+        <section id="attachments-panel" class="panel" hidden>
+          <h2>Attachments <span class="count">hashed in memory, never saved or opened</span></h2>
+          <div id="attachments" class="attachments"></div>
+        </section>
+
+        <section id="yara-panel" class="panel" hidden>
+          <h2>YARA matches <span id="yara-count" class="count"></span></h2>
+          <ol id="yara" class="links"></ol>
+        </section>
+
+        <section id="members-panel" class="panel" hidden>
+          <h2>Inside the file <span id="members-count" class="count"></span></h2>
+          <div id="members" class="attachments"></div>
+        </section>
+
+        <details id="code-panel" class="panel raw" hidden>
+          <summary>Code excerpt (defanged, shown as text)</summary>
+          <pre id="code-preview" class="body-preview"></pre>
+        </details>
+
+        <section id="links-panel" class="panel" hidden>
+          <h2>Links <span id="links-count" class="count"></span></h2>
+          <ol id="links" class="links"></ol>
+        </section>
+
+        <section class="panel">
+          <h2>Checks</h2>
+          <div id="checks" class="checks"></div>
+        </section>
+
+        <details id="hops-panel" class="panel raw" hidden>
+          <summary>Received chain <span id="hops-count"></span></summary>
+          <ol id="hops" class="hops"></ol>
+        </details>
+
+        <details id="body-panel" class="panel raw" hidden>
+          <summary>Body text (shown as plain text, never rendered)</summary>
+          <pre id="body-preview" class="body-preview"></pre>
+        </details>
+
+        <ul id="notes" class="notes"></ul>
+
+        <details id="json-panel" class="panel raw">
+          <summary>Raw JSON (defanged)</summary>
+          <div class="raw-actions"><button type="button" id="copy-json" class="btn-ghost">Copy JSON</button></div>
+          <pre id="raw-json"></pre>
+        </details>
+      </article>
+    </section>
+
+    <aside class="history" aria-label="Scan history">
+      <div class="history-head">
+        <h2>History</h2>
+        <button type="button" id="clear-history" class="btn-ghost">Clear</button>
+      </div>
+      <label for="history-search" class="sr-only">Search history</label>
+      <input id="history-search" class="history-search" type="search" maxlength="200"
+             placeholder="Search (indicator, type, verdict)" spellcheck="false" autocomplete="off">
+      <ol id="history-list" class="history-list"></ol>
+      <p id="history-empty" class="muted">No scans yet.</p>
+    </aside>
+  </main>
+
+  <div id="drop-overlay" class="drop-overlay" hidden>
+    <div class="drop-box">
+      <strong>Drop a file or .eml to analyze it</strong>
+      <span>Parsed in a sandbox. Never executed, never uploaded: only hashes are looked up.</span>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <span>Automated risk assessment, not a certainty. Verify before acting.</span>
+    <span id="version"></span>
+  </footer>
+</body>
+</html>
