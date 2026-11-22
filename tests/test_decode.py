@@ -99,7 +99,8 @@ def test_magic_is_bounded_and_fast() -> None:
 
     started = time.perf_counter()
     magic(b64(b"A" * 200_000))
-    assert time.perf_counter() - started < 4
+    # Guards against runaway search, not raw speed: ~2s locally, ~5s on CI runners.
+    assert time.perf_counter() - started < 15
 
 
 # --- manual recipe ------------------------------------------------------------------
