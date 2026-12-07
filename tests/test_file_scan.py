@@ -322,3 +322,70 @@ def test_cli_scan_file_requires_sandbox_or_reports_it(
     assert result.exit_code == 30, result.output  # Unknown: nothing could be parsed
     assert json.loads(result.stdout)["indicator"]["type"] == "file"
     assert missing.exit_code == 2
+
+
+# --- encrypted archives: default and supplied passwords -------------------------------
+async def test_standalone_archive_tries_default_passwords(make_pipeline: MakePipeline) -> None:
+    # Malware is conventionally shared as an archive locked with "infected".
+    data = fs.encrypted_7z({"stage.bat": fs.malicious_bat()}, "infected")
+    report = await make_pipeline([intel()]).scan_file(data, filename="sample.7z")
+    assert report.file is not None
+    member = next(m for m in report.file.members if m.path.endswith("stage.bat"))
+    assert member.sha256 and "opened_with_password" in member.flags
+
+
+async def test_standalone_archive_uses_supplied_password(make_pipeline: MakePipeline) -> None:
+    data = fs.encrypted_7z({"stage.bat": fs.malicious_bat()}, "Acme2026!")
+    pipeline = make_pipeline([intel()])
+    locked = await pipeline.scan_file(data, filename="a.7z", record=False)
+    opened = await pipeline.scan_file(data, filename="a.7z", passwords=["Acme2026!"])
+    assert locked.file is not None and opened.file is not None
+    assert not any(m.sha256 for m in locked.file.members)
+    assert any("opened_with_password" in m.flags for m in opened.file.members)
+
+
+def test_archive_password_list_order() -> None:
+    from checker.files.scan import archive_password_list
+
+    assert archive_password_list(None) == ["infected", "malware", "virus"]
+    expected = ["s3cret", "virus", "infected", "malware"]
+    assert archive_password_list(["s3cret", "virus", ""]) == expected
+
+
+def test_web_scan_file_password(web: TestClient) -> None:
+    data = fs.encrypted_7z({"stage.bat": fs.malicious_bat()}, "Acme2026!")
+    resp = web.post(
+        "/api/scan-upload?filename=a.7z&lookups=false&password=Acme2026!",
+        content=data,
+        headers={CSRF_HEADER: CSRF_VALUE, "Content-Type": "application/octet-stream"},
+    )
+    assert resp.status_code == 200
+    assert any("opened_with_password" in m["flags"] for m in resp.json()["file"]["members"])
+
+
+def test_cli_scan_file_password_and_tlp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, api: respx.MockRouter
+) -> None:
+    monkeypatch.setenv("CHECKER_DATA_DIR", str(tmp_path / "data"))
+    for key in ("VT_API_KEY", "ABUSEIPDB_API_KEY", "ABUSECH_AUTH_KEY"):
+        monkeypatch.setenv(key, "")
+    monkeypatch.delenv("CHECKER_TLP", raising=False)
+    monkeypatch.chdir(tmp_path)
+    seen: dict[str, Any] = {}
+
+    async def runner(request: Any, *_: Any) -> Any:
+        seen["passwords"] = list(request.passwords)
+        raise SandboxUnavailableError("No sandbox available: test.")
+
+    monkeypatch.setattr("checker.files.scan.default_runner", runner)
+    cli.get_settings.cache_clear()
+    path = tmp_path / "a.7z"
+    path.write_bytes(b"7z-ish bytes")
+    result = CliRunner().invoke(
+        cli.app,
+        ["scan-file", str(path), "--offline", "-p", "Acme2026!", "-f", "md", "--tlp", "amber"],
+    )
+    cli.get_settings.cache_clear()
+    assert result.exit_code == 30, result.output
+    assert seen["passwords"][:2] == ["Acme2026!", "infected"]
+    assert "TLP:AMBER" in result.stdout

@@ -47,6 +47,9 @@
         <label class="toggle" title="For files and emails: analyze locally only. Nothing is looked up anywhere.">
           <input type="checkbox" id="offline"> <span>Offline</span>
         </label>
+        <input id="file-password" type="text" class="history-search file-password" spellcheck="false"
+               autocomplete="off" maxlength="300" placeholder="Archive password"
+               title="For files: tried first on encrypted archives/documents (infected, malware and virus are always tried too)">
         <button type="button" id="bulk-toggle" class="btn-ghost" aria-expanded="false" aria-controls="bulk-panel"
                 title="Paste an alert, report or log: every indicator in it is scanned">Bulk</button>
         <button type="button" id="decrypt-toggle" class="btn-ghost" aria-expanded="false" aria-controls="decrypt-panel"

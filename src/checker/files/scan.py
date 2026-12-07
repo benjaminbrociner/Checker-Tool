@@ -73,6 +73,15 @@ async def default_runner(
     return await run_worker(request, data, settings, allow_restricted=allow_restricted)
 
 
+def archive_password_list(passwords: list[str] | None) -> list[str]:
+    """Passwords to try on encrypted archives/documents: the caller's first, then the
+    conventional malware-sharing ones (infected/malware/virus)."""
+    from checker.eml.parse import DEFAULT_ARCHIVE_PASSWORDS
+
+    explicit = [p[:300] for p in (passwords or []) if p]
+    return list(dict.fromkeys([*explicit, *DEFAULT_ARCHIVE_PASSWORDS]))[:20]
+
+
 def summarize(data: bytes, filename: str | None, lookups: bool) -> FileSummary:
     return FileSummary(
         filename=_basename(filename),
@@ -109,7 +118,7 @@ async def scan_file(
             mode="file",
             filename=summary.filename,
             size=len(data),
-            passwords=[p[:300] for p in (passwords or [])[:20]],
+            passwords=archive_password_list(passwords),
             limits=default_limits(settings),
         )
         try:

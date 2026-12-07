@@ -194,6 +194,7 @@ def scan_eml(
             "--offline", help="Analyze locally only: nothing from the email is looked up."
         ),
     ] = False,
+    tlp: TlpOpt = None,
 ) -> None:
     """Analyze an email file: headers, links, attachments. Nothing in it is opened or loaded."""
     _setup()
@@ -206,7 +207,7 @@ def scan_eml(
     except (OSError, ValueError) as exc:
         err.print(Text(f"Error: {exc}", style="red"))
         raise typer.Exit(EXIT_ERROR) from None
-    _output(report, _fmt(fmt, json_out), raw_iocs)
+    _output(report, _fmt(fmt, json_out), raw_iocs, tlp)
 
 
 def _read_limited(path: Path, limit: int) -> bytes:
@@ -219,9 +220,13 @@ def _read_limited(path: Path, limit: int) -> bytes:
     return data
 
 
-async def _scan_file(data: bytes, name: str, use_cache: bool, lookups: bool) -> Report:
+async def _scan_file(
+    data: bytes, name: str, use_cache: bool, lookups: bool, passwords: list[str]
+) -> Report:
     async with open_pipeline() as pipeline:
-        return await pipeline.scan_file(data, filename=name, use_cache=use_cache, lookups=lookups)
+        return await pipeline.scan_file(
+            data, filename=name, use_cache=use_cache, lookups=lookups, passwords=passwords
+        )
 
 
 @app.command("scan-file")
@@ -236,20 +241,32 @@ def scan_file(
     offline: Annotated[
         bool, typer.Option("--offline", help="Local analysis only: nothing is looked up.")
     ] = False,
+    password: Annotated[
+        list[str] | None,
+        typer.Option(
+            "--password",
+            "-p",
+            help="Password for an encrypted archive/document (repeatable; tried before "
+            "infected/malware/virus).",
+        ),
+    ] = None,
+    tlp: TlpOpt = None,
 ) -> None:
     """Static analysis in a sandbox. Never executed or uploaded: only hashes are looked up."""
     _setup()
     settings = get_settings()
     try:
         data = _read_limited(path, settings.max_file_bytes)
-        report = asyncio.run(_scan_file(data, path.name, not no_cache, not offline))
+        report = asyncio.run(
+            _scan_file(data, path.name, not no_cache, not offline, list(password or []))
+        )
     except (FileNotFoundError, FileTooLargeError) as exc:
         err.print(Text(f"Invalid file: {exc}", style="red"))
         raise typer.Exit(EXIT_INVALID_INPUT) from None
     except (OSError, ValueError) as exc:
         err.print(Text(f"Error: {exc}", style="red"))
         raise typer.Exit(EXIT_ERROR) from None
-    _output(report, _fmt(fmt, json_out), raw_iocs)
+    _output(report, _fmt(fmt, json_out), raw_iocs, tlp)
 
 
 async def _scan_bulk(found: list[Any], use_cache: bool) -> list[Report | str]:
@@ -367,12 +384,18 @@ def crack_hash(
         sys.stdout.write(result.model_dump_json(indent=2) + "\n")
     else:
         table = Table(title=Text(f"{len(result.entries)} hash(es) · {result.backend}"))
-        for col in ("Algorithm", "Status", "Password", "Hash"):
+        for col in ("Algorithm", "Status", "Password", "User", "Hash"):
             table.add_column(col)
         for e in result.entries:
             label = e.note or "not found"
             status = Text("cracked", "green") if e.cracked else Text(label, "yellow")
-            table.add_row(Text(e.algorithm), status, Text(e.password or ""), Text(e.raw[:48]))
+            table.add_row(
+                Text(e.algorithm),
+                status,
+                Text(e.password or ""),
+                Text(clean_text(e.user or "", 64)),
+                Text(e.raw[:48]),
+            )
         Console().print(table)
     raise typer.Exit(
         EXIT_CODES[Verdict.MALICIOUS if any(e.cracked for e in result.entries) else Verdict.UNKNOWN]
@@ -740,7 +763,7 @@ def scan_bulk(
     """Pull every indicator out of some text (defanged OK) and scan each one."""
     _setup()
     output = _fmt(fmt, json_out)
-    if output in (OutputFormat.md, OutputFormat.stix):
+    if output not in (OutputFormat.text, OutputFormat.json, OutputFormat.csv):
         err.print(Text("scan-bulk supports text, json and csv output.", style="red"))
         raise typer.Exit(EXIT_INVALID_INPUT)
     try:

@@ -138,6 +138,8 @@
         use_cache: String(!$("fresh").checked),
         lookups: String(!offline),
       });
+      const password = $("file-password").value;
+      if (password) params.set("password", password.slice(0, 300));
       const report = await api(`/api/scan-upload?${params}`, { method: "POST", raw: data });
       activeHistoryId = null;
       showReport(report);
@@ -418,7 +420,7 @@
     $("hash-results").replaceChildren(...(r.entries || []).map((e) => {
       const li = el("li");
       const row = el("div", "hash-row");
-      row.append(el("span", "algo", e.algorithm), el("span", "mono", e.raw.slice(0, 40)));
+      row.append(el("span", "algo", e.algorithm), el("span", "mono", (e.user ? `${e.user}: ` : "") + e.raw.slice(0, 40)));
       row.append(e.cracked ? el("span", "pw", e.password) : el("span", "miss", e.note || "not found"));
       li.append(row);
       return li;

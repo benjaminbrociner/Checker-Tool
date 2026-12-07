@@ -283,12 +283,21 @@ async def _scan_eml(
 
 
 async def _scan_file(
-    request: Request, data: bytes, filename: str | None, use_cache: bool, lookups: bool
+    request: Request,
+    data: bytes,
+    filename: str | None,
+    use_cache: bool,
+    lookups: bool,
+    password: str | None = None,
 ) -> dict[str, Any]:
     async with request.app.state.scan_slots:
         try:
             report = await _pipeline(request).scan_file(
-                data, filename=filename, use_cache=use_cache, lookups=lookups
+                data,
+                filename=filename,
+                use_cache=use_cache,
+                lookups=lookups,
+                passwords=[password] if password else None,
             )
         except FileTooLargeError as exc:
             raise HTTPException(status_code=413, detail=str(exc)) from None
@@ -369,12 +378,16 @@ def _register_routes(app: FastAPI) -> None:
         filename: str | None = Query(default=None, max_length=255),
         use_cache: bool = True,
         lookups: bool = True,
+        password: str | None = Query(default=None, max_length=300),
     ) -> dict[str, Any]:
-        """Static analysis in the sandbox. Kept in memory; never written to disk or uploaded."""
+        """Static analysis in the sandbox. Kept in memory; never written to disk or uploaded.
+
+        password: tried first on encrypted archives/documents (before infected/malware/virus).
+        """
         _require_ctype(request, FILE_CONTENT_TYPES, "Send the file as raw bytes.")
         async with request.app.state.upload_slots:
             data = await _read_limited(request, request.app.state.settings.max_file_bytes)
-            return await _scan_file(request, data, filename, use_cache, lookups)
+            return await _scan_file(request, data, filename, use_cache, lookups, password)
 
     @app.post("/api/scan-upload")
     async def scan_upload(
@@ -382,9 +395,11 @@ def _register_routes(app: FastAPI) -> None:
         filename: str | None = Query(default=None, max_length=255),
         use_cache: bool = True,
         lookups: bool = True,
+        password: str | None = Query(default=None, max_length=300),
     ) -> dict[str, Any]:
         """Any dropped/opened file: emails (by content, not just a .eml name) go to the
-        email analysis, everything else to the sandboxed file analysis."""
+        email analysis, everything else to the sandboxed file analysis (where `password`
+        is tried first on encrypted archives/documents)."""
         _require_ctype(request, FILE_CONTENT_TYPES, "Send the file as raw bytes.")
         settings = request.app.state.settings
         async with request.app.state.upload_slots:
@@ -400,7 +415,7 @@ def _register_routes(app: FastAPI) -> None:
                 )
             if is_email:
                 return await _scan_eml(request, data, filename, use_cache, lookups)
-            return await _scan_file(request, data, filename, use_cache, lookups)
+            return await _scan_file(request, data, filename, use_cache, lookups, password)
 
     @app.post("/api/submit")
     async def submit(body: SubmitRequest, request: Request) -> dict[str, Any]:
@@ -439,7 +454,8 @@ def _register_routes(app: FastAPI) -> None:
         from checker.alerts.triage import overall_verdict, recommended_actions
         from checker.models import Verdict
 
-        parsed = parse_alert(body.text)
+        # Parsing up to 1 MB is CPU work: keep it off the event loop.
+        parsed = await asyncio.to_thread(parse_alert, body.text)
         pipeline = _pipeline(request)
 
         async def one(value: str) -> Report | str:
@@ -480,7 +496,7 @@ def _register_routes(app: FastAPI) -> None:
         """Generate domain typosquats / look-alikes; optionally scan a bounded subset."""
         from checker.permutations import generate
 
-        perms = generate(body.domain)
+        perms = await asyncio.to_thread(generate, body.domain)
         if not perms:
             raise HTTPException(status_code=400, detail="Not a registrable domain.")
         items: list[dict[str, Any]] = [{"domain": p.domain, "fuzzer": p.fuzzer} for p in perms]
@@ -521,7 +537,12 @@ def _register_routes(app: FastAPI) -> None:
         from checker.decode.magic import apply_chain, magic
 
         data = body.text.encode("utf-8", "replace")
-        result = apply_chain(data, body.recipe) if body.recipe else magic(data)
+        # Decoding a large blob takes seconds: run it in a worker thread so the HUD
+        # (other requests, heartbeats) stays responsive.
+        if body.recipe:
+            result = await asyncio.to_thread(apply_chain, data, body.recipe)
+        else:
+            result = await asyncio.to_thread(magic, data)
         return result.model_dump()
 
     @app.get("/api/addons")
@@ -580,7 +601,7 @@ def _register_routes(app: FastAPI) -> None:
     @app.post("/api/scan-bulk")
     async def scan_bulk(body: BulkRequest, request: Request) -> dict[str, Any]:
         """Extract indicators from pasted text and scan each (each is saved to history)."""
-        found = extract_indicators(body.text, limit=body.limit)
+        found = await asyncio.to_thread(extract_indicators, body.text, limit=body.limit)
         if not found:
             raise HTTPException(status_code=400, detail="No indicators found in the text.")
         pipeline = _pipeline(request)

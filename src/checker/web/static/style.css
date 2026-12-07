@@ -401,6 +401,7 @@ select, .toggle {
 
 .setup-addons-label { margin-top: 14px; }
 .twist-input { max-width: 320px; }
+.file-password { max-width: 160px; margin-top: 0; }
 .addon-install { display: flex; gap: 8px; align-items: center; justify-content: flex-end; flex-wrap: wrap; }
 .addon-install .btn-ghost { flex: none; }
 .setup-addons-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 14px; flex-wrap: wrap; }

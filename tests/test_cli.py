@@ -151,3 +151,23 @@ def test_defensive_export_formats(fake_scan: dict[str, Report], fmt: str, needle
     fake_scan["report"] = sample_report(Verdict.MALICIOUS)
     result = runner.invoke(cli.app, ["scan", "evil.example", "--format", fmt])
     assert result.exit_code == 20 and needle in result.stdout
+
+
+@pytest.mark.parametrize("fmt", ["md", "stix", "blocklist", "suricata", "attack", "sigma", "yara"])
+def test_scan_bulk_rejects_report_only_formats(fmt: str, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    path = tmp_path / "iocs.txt"
+    path.write_text("evil.example 203.0.113.9\n")
+    result = runner.invoke(cli.app, ["scan-bulk", str(path), "--format", fmt])
+    assert result.exit_code == 2
+    assert "supports text, json and csv" in result.output
+
+
+def test_scan_eml_accepts_tlp(monkeypatch: pytest.MonkeyPatch, tmp_path) -> None:  # type: ignore[no-untyped-def]
+    async def _fake(data: bytes, name: str, use_cache: bool, lookups: bool) -> Report:
+        return sample_report()
+
+    monkeypatch.setattr(cli, "_scan_eml", _fake)
+    path = tmp_path / "m.eml"
+    path.write_bytes(b"From: a@b.example\n\nhi\n")
+    result = runner.invoke(cli.app, ["scan-eml", str(path), "--format", "md", "--tlp", "red"])
+    assert "TLP:RED" in result.stdout
