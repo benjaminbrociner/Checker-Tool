@@ -16,7 +16,7 @@ from typing import Any, ClassVar
 import httpx
 
 from checker.config import Settings
-from checker.http import ApiResponse, EgressPolicy, request_json
+from checker.http import ApiResponse, EgressPolicy, RateGuard, request_json
 from checker.models import CheckResult, CheckStatus, FactValue, Indicator, IndicatorType, Signal
 
 
@@ -26,6 +26,8 @@ class CheckerContext:
     client: httpx.AsyncClient
     params: dict[str, Any]
     egress: EgressPolicy
+    # The source's local rate guard, for checkers that make more than one call per check.
+    rate_guard: RateGuard | None = None
 
 
 class Checker(ABC):

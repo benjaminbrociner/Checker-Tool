@@ -71,7 +71,17 @@ class VirusTotalChecker(Checker):
             return self.result(CheckStatus.ERROR, "VirusTotal returned an unexpected response.")
         result = self._evaluate(indicator, attrs)
         if self._want_behaviour(indicator, result):
-            result = await self._with_behaviour(indicator, result, key)
+            guard = self.ctx.rate_guard
+            # The behaviour report is a second VT call: it counts against the same quota.
+            if guard is None or guard.try_acquire():
+                result = await self._with_behaviour(indicator, result, key)
+            else:
+                result = result.model_copy(
+                    update={
+                        "message": result.message
+                        + " Sandbox behaviour skipped (VirusTotal rate limit reached)."
+                    }
+                )
         return result
 
     def _want_behaviour(self, indicator: Indicator, result: CheckResult) -> bool:

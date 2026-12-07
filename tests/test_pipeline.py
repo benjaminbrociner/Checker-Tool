@@ -307,3 +307,9 @@ def test_history_search_partial_and_unicode(tmp_path: Path, query: str, hit: str
         s.history_add(value, "domain", "Malicious", 90, {})
     assert [i["indicator"] for i in s.history_list(query=query)] == [hit]
     s.close()
+
+
+def test_checkers_share_the_pipeline_rate_guard(make_pipeline) -> None:  # type: ignore[no-untyped-def]
+    pipeline = make_pipeline()
+    for checker in pipeline.checkers:
+        assert checker.ctx.rate_guard is pipeline._guards[checker.name]

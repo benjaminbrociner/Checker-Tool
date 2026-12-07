@@ -57,14 +57,18 @@ class Pipeline:
         classes = checker_classes if checker_classes is not None else discover_checkers()
         for cls in classes:
             egress.allow(cls.egress_hosts)
+        self._guards = {
+            cls.name: RateGuard(scoring.source_config(cls.name).rate_limit_per_minute)
+            for cls in classes
+        }
         self.checkers: list[Checker] = [
-            cls(CheckerContext(settings, client, scoring.params_for(cls.name), egress))
+            cls(
+                CheckerContext(
+                    settings, client, scoring.params_for(cls.name), egress, self._guards[cls.name]
+                )
+            )
             for cls in classes
         ]
-        self._guards = {
-            c.name: RateGuard(scoring.source_config(c.name).rate_limit_per_minute)
-            for c in self.checkers
-        }
         # Each sandboxed analysis may use up to CHECKER_SANDBOX_MEMORY_MB.
         self.sandbox_slots = asyncio.Semaphore(2)
         # Runs sandbox worker requests; None = the real sandbox (tests inject one).

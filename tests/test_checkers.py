@@ -447,3 +447,24 @@ async def test_vt_behaviour_absent_is_graceful(
     result = await make_checker(VirusTotalChecker).check(detect(SHA256))
     assert result.status is CheckStatus.OK  # main result unaffected
     assert "sandbox_contacted_hosts" not in result.facts
+
+
+async def test_vt_behaviour_counts_against_rate_guard(
+    api: respx.MockRouter, make_checker: MakeChecker
+) -> None:
+    from dataclasses import replace
+
+    from checker.http import RateGuard
+
+    api.get(f"{VT_URL}/files/{SHA256}").respond(200, json=vt_payload(12, 2, reputation=-60))
+    beh = api.get(f"{VT_URL}/files/{SHA256}/behaviour_summary").respond(
+        200, json=behaviour_summary()
+    )
+    checker = make_checker(VirusTotalChecker)
+    guard = RateGuard(per_minute=1)
+    assert guard.try_acquire()  # the main lookup already used the only slot
+    checker.ctx = replace(checker.ctx, rate_guard=guard)
+    result = await checker.check(detect(SHA256))
+    assert not beh.called
+    assert result.status is CheckStatus.OK and "behaviour skipped" in result.message
+    assert "vt.malicious_detections" in ids(result)
