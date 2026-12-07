@@ -6,7 +6,12 @@ services:
     env_file:
       - path: .env
         required: false
-    # Loopback only: the HUD has no authentication.
+    # The HUD has no authentication. It listens on all interfaces *inside* the
+    # container (needed for the port mapping), and the port is published on the
+    # host's loopback only. Never change this to "8765:8765".
+    environment:
+      CHECKER_WEB_HOST: 0.0.0.0
+      CHECKER_ALLOW_REMOTE: "true"
     ports:
       - "127.0.0.1:8765:8765"
     volumes:

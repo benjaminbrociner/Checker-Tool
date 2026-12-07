@@ -17,11 +17,10 @@ RUN pip install . \
 
 USER checker
 
-# Inside the container the server must listen on all interfaces so the port
-# mapping works; docker-compose publishes it on 127.0.0.1 only.
-ENV CHECKER_WEB_HOST=0.0.0.0 \
-    CHECKER_ALLOW_REMOTE=true \
-    CHECKER_DATA_DIR=/data \
+# The HUD has no login, so the image keeps the safe default (listen on the
+# container's loopback only). docker-compose.yml opts in to listening on all
+# container interfaces and publishes the port on the host's 127.0.0.1 only.
+ENV CHECKER_DATA_DIR=/data \
     CHECKER_APP_WINDOW=false \
     CHECKER_IDLE_SHUTDOWN_MINUTES=0
 
