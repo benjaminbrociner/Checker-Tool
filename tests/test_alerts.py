@@ -1,4 +1,4 @@
-"""Phase 4C: SIEM/SOAR alert intake and triage."""
+"""SIEM/SOAR alert intake and triage."""
 
 from __future__ import annotations
 

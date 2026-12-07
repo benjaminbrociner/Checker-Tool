@@ -89,7 +89,7 @@ def _try_ops(node: _Node, search: _Search, ops: tuple[Op, ...]) -> list[_Node]:
         if child.score > search.best.score:
             search.best = child
         # A shallow structural decode with no obvious signal yet may be a cipher
-        # layer (hex → xor, base64 → xor): remember it for the fallback phase.
+        # layer (hex → xor, base64 → xor): remember it for the fallback pass.
         if child.depth <= 2 and not _KEYWORDS.search(out) and len(search.fuzzy_seeds) < 8:
             search.fuzzy_seeds.append(child)
     return children
@@ -131,14 +131,14 @@ def magic(data: bytes) -> DecodeResult:
     root = _Node(data, (), root_score)
     seen = {hashlib.sha1(data, usedforsecurity=False).digest()}
 
-    # Phase 1: reliable structural decoders.
+    # Pass 1: reliable structural decoders.
     search = _Search(best=root, seen=set(seen))
     _explore(root, search, STRUCTURAL_OPS)
     if _acceptable(search.best, root_score):
         return _result(data, search.best.chain)
 
-    # Phase 2: fallback ciphers. Try each fuzzy op once on the input AND on any
-    # binary dead-end from phase 1 (hex → xor, base64 → xor), then let structural
+    # Pass 2: fallback ciphers. Try each fuzzy op once on the input AND on any
+    # binary dead-end from pass 1 (hex → xor, base64 → xor), then let structural
     # decoders work on the result (xor → base64). Never stack fuzzy on fuzzy.
     best = search.best
     seeds = [root, *search.fuzzy_seeds]

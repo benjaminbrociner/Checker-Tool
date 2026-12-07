@@ -1,4 +1,4 @@
-"""Phase 2 .eml analysis: parsing, evidence, verdicts, HUD endpoint and CLI."""
+""".eml analysis: parsing, evidence, verdicts, HUD endpoint and CLI."""
 
 from __future__ import annotations
 

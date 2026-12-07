@@ -1,4 +1,4 @@
-"""Phase 4D: new passive intel sources — ThreatFox and crt.sh."""
+"""Passive intel sources — ThreatFox and crt.sh."""
 
 from __future__ import annotations
 

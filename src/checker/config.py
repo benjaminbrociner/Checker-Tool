@@ -73,7 +73,7 @@ class Settings(BaseSettings):
         ]
     )
 
-    # --- Email (Phase 2) ---
+    # --- Email ---
     # Your organisation's domains: lookalikes of these are flagged (on top of the
     # brand list in scoring.yaml). JSON list, e.g. ["acme.com","acme.co.uk"].
     protected_domains: list[str] = Field(default_factory=list)
@@ -84,7 +84,7 @@ class Settings(BaseSettings):
     # Extracted URLs/IPs/hashes looked up per .eml (VirusTotal allows 4/min).
     eml_max_indicators: int = Field(default=15, ge=0, le=100)
 
-    # --- Files (Phase 3) ---
+    # --- Files ---
     # Parsers for hostile files only run inside a sandbox: "auto" picks bubblewrap,
     # then Docker. There is deliberately no unsandboxed option.
     sandbox: Literal["auto", "bwrap", "docker"] = "auto"

@@ -1,4 +1,4 @@
-"""Phase 3 analyzers (engine run in-process; the real sandbox is in test_sandbox.py)."""
+"""File analyzers (engine run in-process; the real sandbox is in test_sandbox.py)."""
 
 from __future__ import annotations
 

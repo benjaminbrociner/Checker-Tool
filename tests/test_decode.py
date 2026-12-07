@@ -1,4 +1,4 @@
-"""Phase 4B: the decode / deobfuscation lab."""
+"""The decode / deobfuscation lab."""
 
 from __future__ import annotations
 

@@ -1,4 +1,4 @@
-"""Phase 2 address-level checks: lookalikes, mail DNS, disposable/free providers, lists."""
+"""Address-level checks: lookalikes, mail DNS, disposable/free providers, lists."""
 
 from __future__ import annotations
 

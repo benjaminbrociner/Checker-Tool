@@ -1,4 +1,4 @@
-"""Phase 3 end to end: file verdicts, lookups of contents, email integration, HUD, CLI."""
+"""File scanning end to end: file verdicts, lookups of contents, email integration, HUD, CLI."""
 
 from __future__ import annotations
 

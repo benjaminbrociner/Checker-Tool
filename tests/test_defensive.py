@@ -1,4 +1,4 @@
-"""Phase 4E: defensive exports — blocklists, Suricata rules, ATT&CK Navigator."""
+"""Defensive exports — blocklists, Suricata rules, ATT&CK Navigator."""
 
 from __future__ import annotations
 

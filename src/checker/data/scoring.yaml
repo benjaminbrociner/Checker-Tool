@@ -249,7 +249,7 @@ signals:
     weight: 15
     description: The sender address or a relay IP was assessed Suspicious.
 
-  # --- Files: static analysis (Phase 3; parsed in the sandbox, never executed) ---
+  # --- Files: static analysis (parsed in the sandbox, never executed) ---
   file.yara_match:
     weight: 70
     description: A YARA rule matched; strength = the rule's own score (0-100) / 100.

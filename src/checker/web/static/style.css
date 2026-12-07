@@ -241,7 +241,7 @@ select, .toggle {
   .signal-source { grid-column: 2; }
 }
 
-/* --- email (Phase 2) ---------------------------------------------------- */
+/* --- email -------------------------------------------------------------- */
 .btn-secondary {
   min-height: 46px; padding: 0 18px; border-radius: var(--radius); cursor: pointer;
   background: var(--panel); color: var(--accent); border: 1px solid rgba(58, 209, 255, 0.45); font-weight: 600;
