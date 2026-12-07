@@ -692,3 +692,7 @@ See [`.env.example`](.env.example). Highlights:
 5. Hardened multi-user web deployment (auth, uploads)
 6. Optional AI summary (explains evidence only; never sets the verdict)
 7. SIEM integration: auto-enrich indicators from alerts
+
+## License
+
+[MIT](LICENSE)
