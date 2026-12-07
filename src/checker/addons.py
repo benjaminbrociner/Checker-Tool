@@ -1,12 +1,13 @@
 """Optional external tools and how to install them.
 
-Checker-Tool works with none of these. Each one widens coverage, and is always
-offline — it runs on a file, hash, capture or image already in hand, and never
-contacts a target (see the passive-only rule). The HUD and `checker addons` show
-the one-line install command next to each, so a user can enable one and reopen
-the app.
+Checker-Tool works with none of these. Each one listed here is used by the
+code when present and widens what offline decrypt / credential recovery can
+do; it only ever works on an artifact or hash already in hand and never
+contacts a target (see the passive-only rule). The HUD and `checker addons`
+show the one-line install command next to each, so a user can enable one and
+reopen the app.
 
-A single registry so every surface (CLI, HUD, file worker) agrees on what's
+A single registry so every surface (CLI, HUD, doctor) agrees on what's
 available and how to get it.
 """
 
@@ -24,11 +25,11 @@ _PIP = "python -m pip install"
 class Addon:
     key: str
     name: str
-    category: str  # decrypt / hashes / file-analysis / enrichment / email / network / memory
+    category: str  # decrypt / hashes
     unlocks: str
     install: tuple[str, ...]
     available: bool
-    note: str | None = None  # extra step, e.g. "then run: freshclam"
+    note: str | None = None  # an extra setup step, if any
 
     def as_dict(self) -> dict[str, object]:
         return {
@@ -79,104 +80,9 @@ _DEFS: tuple[tuple[str, str, str, str, tuple[str, ...], object, str | None], ...
         "john",
         "John the Ripper",
         "hashes",
-        "crack slow/salted hashes (bcrypt, sha512crypt…), PDF/RAR, extract doc hashes",
+        "crack slow/salted hashes the built-in engine can't (bcrypt, sha512crypt, md5crypt…)",
         ("sudo apt install john",),
         lambda: _bin("john"),
-        None,
-    ),
-    (
-        "hashcat",
-        "hashcat",
-        "hashes",
-        "GPU-accelerated hash cracking, as a faster alternative to John",
-        ("sudo apt install hashcat",),
-        lambda: _bin("hashcat"),
-        None,
-    ),
-    # --- file analysis (run inside the sandbox on a file in hand) ---
-    (
-        "capa",
-        "capa",
-        "file-analysis",
-        "name a program's capabilities and map them to MITRE ATT&CK, from static analysis",
-        (f"{_PIP} flare-capa",),
-        lambda: _module("capa"),
-        None,
-    ),
-    (
-        "floss",
-        "FLOSS",
-        "file-analysis",
-        "extract obfuscated / stack / decoded strings that plain strings misses",
-        (f"{_PIP} flare-floss",),
-        lambda: _module("floss"),
-        None,
-    ),
-    (
-        "clamav",
-        "ClamAV",
-        "file-analysis",
-        "a local signature AV second opinion on the file",
-        ("sudo apt install clamav",),
-        lambda: _bin("clamscan"),
-        "then run: freshclam",
-    ),
-    (
-        "exiftool",
-        "ExifTool",
-        "file-analysis",
-        "document/image metadata: author, creation tool, GPS (attribution)",
-        ("sudo apt install libimage-exiftool-perl",),
-        lambda: _bin("exiftool"),
-        None,
-    ),
-    # --- enrichment ---
-    (
-        "geoip",
-        "MaxMind GeoLite2",
-        "enrichment",
-        "offline geo + ASN/hosting for IPs, from a local database you supply",
-        (f"{_PIP} geoip2",),
-        lambda: _module("geoip2"),
-        "set CHECKER_GEOIP_DB to a GeoLite2 .mmdb (free MaxMind account)",
-    ),
-    # --- email ---
-    (
-        "spamassassin",
-        "SpamAssassin",
-        "email",
-        "offline spam/phish score for a .eml (local-only rules, no network tests)",
-        ("sudo apt install spamassassin",),
-        lambda: _bin("spamassassin"),
-        None,
-    ),
-    # --- network (PCAP triage, offline on a capture already taken) ---
-    (
-        "tshark",
-        "tshark / Wireshark",
-        "network",
-        "triage a PCAP: connections, DNS, HTTP, TLS (offline on a saved capture)",
-        ("sudo apt install tshark",),
-        lambda: _bin("tshark"),
-        None,
-    ),
-    (
-        "zeek",
-        "Zeek",
-        "network",
-        "rich PCAP logs (conn, dns, http, files) from a saved capture",
-        ("sudo apt install zeek",),
-        lambda: _bin("zeek"),
-        None,
-    ),
-    # --- memory forensics ---
-    (
-        "volatility3",
-        "Volatility 3",
-        "memory",
-        "triage a memory image: process list, injected code, network artifacts",
-        (f"{_PIP} volatility3",),
-        lambda: _module("volatility3"),
         None,
     ),
 )

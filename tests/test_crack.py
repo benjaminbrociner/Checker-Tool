@@ -1,4 +1,4 @@
-"""Phase 4A: offline decrypt & credential recovery."""
+"""Offline decrypt & credential recovery."""
 
 from __future__ import annotations
 
@@ -319,36 +319,14 @@ def test_cli_crack_reports_sandbox_failure_as_error(tmp_path, monkeypatch) -> No
 
 
 # --- add-on registry (all optional tools) -------------------------------------------
-def test_addon_registry_covers_all_tools() -> None:
+def test_addon_registry_lists_only_integrated_tools() -> None:
     from checker.addons import addons
 
-    by_key = {a.key: a for a in addons()}
-    assert {
-        "john",
-        "hashcat",
-        "capa",
-        "floss",
-        "clamav",
-        "exiftool",
-        "geoip",
-        "spamassassin",
-        "tshark",
-        "zeek",
-        "volatility3",
-        "pyzipper",
-        "pikepdf",
-    } <= set(by_key)
+    # Every listed add-on is actually used by the code when installed.
+    assert {a.key for a in addons()} == {"john", "pyzipper", "pikepdf"}
     for a in addons():  # every add-on names a real install command
         assert a.install and all(cmd.strip() for cmd in a.install)
-        assert a.category in {
-            "decrypt",
-            "hashes",
-            "file-analysis",
-            "enrichment",
-            "email",
-            "network",
-            "memory",
-        }
+        assert a.category in {"decrypt", "hashes"}
 
 
 def test_addon_backcompat_shim() -> None:
@@ -360,10 +338,9 @@ def test_addon_backcompat_shim() -> None:
 
 def test_web_addons_grouped(crack_web) -> None:  # type: ignore[no-untyped-def]
     data = crack_web.get("/api/addons").json()
-    cats = {a["category"] for a in data["addons"]}
-    assert {"decrypt", "hashes", "file-analysis", "enrichment", "memory", "network"} <= cats
-    clam = next(a for a in data["addons"] if a["key"] == "clamav")
-    assert clam["note"] and "freshclam" in clam["note"]
+    assert {a["category"] for a in data["addons"]} == {"decrypt", "hashes"}
+    john = next(a for a in data["addons"] if a["key"] == "john")
+    assert john["install"] == ["sudo apt install john"]
 
 
 def test_duplicate_hashes_all_cracked_and_users_kept() -> None:
