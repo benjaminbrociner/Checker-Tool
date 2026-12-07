@@ -143,3 +143,27 @@ def test_web_alert_no_scan(crack_web) -> None:  # type: ignore[no-untyped-def]
 def test_web_alert_requires_csrf(crack_web) -> None:  # type: ignore[no-untyped-def]
     resp = crack_web.post("/api/alert", json={"text": "x"}, headers={"x-requested-with": ""})
     assert resp.status_code == 403
+
+
+# --- structured fields hold more than the indicator ---------------------------------
+def test_role_fields_keep_only_the_indicator() -> None:
+    alert = parse_alert(
+        json.dumps({"src_ip": "203.0.113.9:4444", "request": "GET http://bad.example/a HTTP/1.1"})
+    )
+    by_role = {i.role: i for i in alert.indicators if i.role}
+    assert by_role["source_ip"].value == "203.0.113.9"
+    assert by_role["source_ip"].type == "ip"
+    assert by_role["url"].value == "http://bad.example/a"
+    # The free-text sweep finds the same values: no unlabelled duplicates remain.
+    assert [i.value for i in alert.indicators].count("203.0.113.9") == 1
+
+
+def test_deeply_nested_json_does_not_crash() -> None:
+    alert = parse_alert("[" * 200_000)
+    assert alert.format == "json" and alert.indicators == []
+
+
+def test_web_alert_deep_json_is_not_a_server_error(crack_web) -> None:  # type: ignore[no-untyped-def]
+    resp = crack_web.post("/api/alert", json={"text": "[" * 200_000, "scan": False})
+    assert resp.status_code == 200
+    assert resp.json()["indicators"] == []

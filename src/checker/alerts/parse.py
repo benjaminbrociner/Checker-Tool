@@ -91,21 +91,26 @@ def _sweep_kv(text: str, alert: ParsedAlert) -> None:
 
 
 # --- indicator helpers --------------------------------------------------------------
-def _classify(value: str) -> str | None:
+def _classify(value: str) -> tuple[str, str] | None:
+    """(type, indicator) of the first indicator in a field value. The field may hold
+    more than the indicator ("GET http://x/a HTTP/1.1", "203.0.113.9:4444"): only the
+    extracted indicator is kept, so it can be scanned and keeps the field's role."""
     found = extract_indicators(value.strip(), limit=1)
     if not found:
         return None
-    return _INDICATOR_TYPES.get(found[0].kind)
+    kind = _INDICATOR_TYPES.get(found[0].kind)
+    return (kind, found[0].value) if kind else None
 
 
 def _add_indicator(alert: ParsedAlert, value: str, role: str | None) -> None:
     value = value.strip().strip("\"'<>")
     if not value or len(alert.indicators) >= MAX_INDICATORS * 2:
         return
-    kind = _classify(value)
-    if kind is None:
+    classified = _classify(value)
+    if classified is None:
         return
-    alert.indicators.append(AlertIndicator(value=clean_text(value, 2048), type=kind, role=role))
+    kind, indicator = classified
+    alert.indicators.append(AlertIndicator(value=clean_text(indicator, 2048), type=kind, role=role))
 
 
 def _role_for(key: str) -> str | None:
@@ -199,7 +204,7 @@ def _parse_json(text: str) -> ParsedAlert:
     alert = ParsedAlert(format="json")
     try:
         data = json.loads(text)
-    except ValueError:
+    except (ValueError, RecursionError):  # malformed, or nested too deeply to parse
         return alert
     _walk_json(data, alert, depth=0)
     # Common top-level names for the rule/signature.

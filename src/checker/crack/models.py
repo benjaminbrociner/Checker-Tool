@@ -25,6 +25,8 @@ class HashEntry(BaseModel):
     model_config = _STRICT
 
     raw: str
+    # Account name when the line was a dump record ("user:rid:lm:ntlm:::").
+    user: str | None = None
     algorithm: str  # detected or chosen (md5 / sha1 / sha256 / ntlm / bcrypt / unknown)
     supported: bool  # the built-in engine can attempt it
     cracked: bool = False

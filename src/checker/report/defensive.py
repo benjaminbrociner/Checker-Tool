@@ -137,6 +137,15 @@ def _escape_rule(value: str) -> str:
     return value.replace("\\", "\\\\").replace('"', '\\"').replace(";", "\\;")
 
 
+# Bytes with a meaning inside content:"..." ('|' opens hex mode): written in hex
+# notation, which Suricata and Snort both accept.
+_CONTENT_HEX = {"\\": "|5C|", '"': "|22|", ";": "|3B|", "|": "|7C|"}
+
+
+def _content(value: str) -> str:
+    return "".join(_CONTENT_HEX.get(ch, ch) for ch in value)
+
+
 def to_suricata(data: dict[str, Any]) -> str:
     entries = collect_entries(data)
     now = datetime.now(UTC).strftime("%Y-%m-%d")
@@ -160,7 +169,7 @@ def _rule(entry: BlockEntry, sid: int) -> str | None:
     if entry.type == "ip":
         return f"alert ip $HOME_NET any -> {entry.value} any ({tail})"
     if entry.type == "domain":
-        host = _escape_rule(entry.value)
+        host = _content(entry.value)
         return f'alert dns $HOME_NET any -> any any (dns.query; content:"{host}"; nocase; {tail})'
     if entry.type == "url":
         from urllib.parse import urlsplit
@@ -169,7 +178,7 @@ def _rule(entry: BlockEntry, sid: int) -> str | None:
             path = urlsplit(entry.value).path or "/"
         except ValueError:
             return None
-        content = _escape_rule(path)
+        content = _content(path)
         return f'alert http $HOME_NET any -> any any (http.uri; content:"{content}"; {tail})'
     return None
 

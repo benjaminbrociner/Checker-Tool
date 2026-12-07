@@ -18,6 +18,7 @@ from collections.abc import Callable, Iterable, Sequence
 
 from checker.crack.md4 import ntlm
 from checker.crack.models import HashCrackResult, HashEntry
+from checker.sanitize import clean_text
 
 _HEX = re.compile(r"\A[0-9a-fA-F]+\Z")
 _DEADLINE_EVERY = 2048
@@ -56,9 +57,12 @@ _CRYPT = {
 def identify(raw: str) -> HashEntry:
     """Detect what a single hash is, and whether the built-in engine can try it."""
     value = raw.strip()
-    # NTLM dumps are often "user:rid:lm:ntlm:::": take the NTLM field.
+    user: str | None = None
+    # NTLM dumps are often "user:rid:lm:ntlm:::": take the NTLM field, keep the account.
     if value.count(":") >= 3 and _HEX.match(value.split(":")[3] or ""):
-        value = value.split(":")[3]
+        fields = value.split(":")
+        user = clean_text(fields[0], 256) or None
+        value = fields[3]
     for prefix, algo in _CRYPT.items():
         if value.startswith(prefix):
             return HashEntry(raw=raw, algorithm=algo, supported=False,
@@ -67,7 +71,7 @@ def identify(raw: str) -> HashEntry:
         algos = _LEN_TO_ALGOS.get(len(value))
         if algos:
             label = "/".join(algos) if len(algos) > 1 else algos[0]
-            return HashEntry(raw=value.lower(), algorithm=label, supported=True)
+            return HashEntry(raw=value.lower(), user=user, algorithm=label, supported=True)
     return HashEntry(raw=raw, algorithm="unknown", supported=False,
                      note="unrecognized hash format")  # fmt: skip
 
@@ -77,13 +81,14 @@ def crack_hashes(
 ) -> HashCrackResult:
     entries = [identify(h) for h in raw_hashes if h.strip()]
     result = HashCrackResult(entries=entries)
-    # Group the supported hashes by the algorithm(s) their length allows.
-    targets: dict[str, dict[str, HashEntry]] = {}
+    # Group the supported hashes by the algorithm(s) their length allows. The same hash
+    # can appear on several lines (accounts sharing a password): all of them get the hit.
+    targets: dict[str, dict[str, list[HashEntry]]] = {}
     for entry in entries:
         if not entry.supported:
             continue
         for algo in entry.algorithm.split("/"):
-            targets.setdefault(algo, {})[entry.raw] = entry
+            targets.setdefault(algo, {}).setdefault(entry.raw, []).append(entry)
     if not targets:
         return result
     started = time.monotonic()
@@ -97,11 +102,18 @@ def crack_hashes(
             if not wanted:
                 continue
             digest = _BUILTIN[algo][1](password)
-            hit = wanted.pop(digest, None)
-            if hit is not None and not hit.cracked:
-                hit.cracked = True
-                hit.password = password
-                hit.algorithm = algo  # resolve md5-vs-ntlm ambiguity to the real one
+            hits = wanted.pop(digest, None)
+            if not hits:
+                continue
+            for hit in hits:
+                if not hit.cracked:
+                    hit.cracked = True
+                    hit.password = password
+                    hit.algorithm = algo  # resolve md5-vs-ntlm ambiguity to the real one
+            # An md5/ntlm-length hash also waits in the other group: drop it there too.
+            for other in targets.values():
+                if other.get(digest) and all(e.cracked for e in other[digest]):
+                    del other[digest]
         if all(not w for w in targets.values()):
             break
     result.tried = tried

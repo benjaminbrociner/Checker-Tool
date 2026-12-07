@@ -102,7 +102,14 @@ def test_suricata_rules() -> None:
 def test_suricata_escapes_rule_specials() -> None:
     data = report("domain", 'ev"il;.com')
     out = to_suricata(data)
-    assert '\\"' in out and "\\;" in out  # quote and semicolon escaped
+    assert 'content:"ev|22|il|3B|.com"' in out  # quote and semicolon in hex notation
+
+
+def test_suricata_hex_escapes_pipe_in_url_path() -> None:
+    # '|' would otherwise open Suricata's hex mode and break the rule.
+    data = report("url", "https://bad.example/a|b\\c")
+    out = to_suricata(data)
+    assert 'http.uri; content:"/a|7C|b|5C|c"' in out
 
 
 # --- ATT&CK Navigator ---------------------------------------------------------------

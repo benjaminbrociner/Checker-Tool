@@ -364,3 +364,13 @@ def test_web_addons_grouped(crack_web) -> None:  # type: ignore[no-untyped-def]
     assert {"decrypt", "hashes", "file-analysis", "enrichment", "memory", "network"} <= cats
     clam = next(a for a in data["addons"] if a["key"] == "clamav")
     assert clam["note"] and "freshclam" in clam["note"]
+
+
+def test_duplicate_hashes_all_cracked_and_users_kept() -> None:
+    nt = ntlm("Summer2026")
+    lines = [f"alice:1001:aad3b:{nt}:::", f"bob:1002:aad3b:{nt}:::", nt.upper()]
+    result = crack_hashes(lines, ["nope", "Summer2026"], time.monotonic() + 5)
+    assert [e.cracked for e in result.entries] == [True, True, True]
+    assert {e.password for e in result.entries} == {"Summer2026"}
+    assert [e.user for e in result.entries] == ["alice", "bob", None]
+    assert all(e.algorithm == "ntlm" for e in result.entries)
