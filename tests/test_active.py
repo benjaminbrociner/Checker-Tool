@@ -29,7 +29,7 @@ def result_payload(malicious: bool = True) -> dict:
         "page": {"title": "Fake Login", "url": "https://evil.test/login"},
         "task": {"screenshotURL": f"https://urlscan.io/screenshots/{UUID}.png"},
         "verdicts": {"overall": {"malicious": malicious, "score": 80 if malicious else 0}},
-        "lists": {"domains": ["evil.test", "collect.evil-cdn.net"], "ips": ["203.0.113.9"]},
+        "lists": {"domains": ["evil.test", "collect.evil-cdn.example"], "ips": ["203.0.113.9"]},
     }
 
 

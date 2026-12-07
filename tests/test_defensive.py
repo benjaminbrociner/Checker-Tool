@@ -45,12 +45,12 @@ def test_collect_filters_internal_and_clean() -> None:
         children=[
             report("ip", "10[.]0[.]0[.]5", internal=True),  # internal: dropped
             report("ip", "8[.]8[.]8[.]8", verdict="Clean"),  # clean: dropped
-            report("ip", "185[.]220[.]101[.]1", verdict="Malicious"),
+            report("ip", "198[.]51[.]100[.]20", verdict="Malicious"),
         ],
     )
     entries = collect_entries(data)
     by_type = {(e.type, e.value) for e in entries}
-    assert ("ip", "185.220.101.1") in by_type  # refanged
+    assert ("ip", "198.51.100.20") in by_type  # refanged
     assert ("domain", "evil.com") in by_type  # URL host extracted
     assert ("url", "https://evil.com/c2") in by_type
     assert not any(e.value == "10.0.0.5" for e in entries)

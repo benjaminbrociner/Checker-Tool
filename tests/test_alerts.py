@@ -83,11 +83,11 @@ def test_json_invalid_falls_back_gracefully() -> None:
 
 # --- syslog / text ------------------------------------------------------------------
 def test_syslog_kv_and_free_text() -> None:
-    log = "<34>Oct 11 22:14 fw01 threat: blocked dst=185.220.101.1 url=http://bad.test/c2 user=bob"
+    log = "<34>Oct 11 22:14 fw01 threat: blocked dst=198.51.100.20 url=http://bad.test/c2 user=bob"
     a = parse_alert(log)
     assert a.format == "syslog"
     r = roles(a)
-    assert r.get("dest_ip") == "185.220.101.1" and r.get("url") == "http://bad.test/c2"
+    assert r.get("dest_ip") == "198.51.100.20" and r.get("url") == "http://bad.test/c2"
     assert a.fields.get("user") == "bob"
 
 
@@ -123,11 +123,11 @@ def test_recommended_actions() -> None:
 
 # --- HUD endpoint -------------------------------------------------------------------
 def test_web_alert(crack_web) -> None:  # type: ignore[no-untyped-def]
-    cef = "CEF:0|V|P|1|sig|Tor beacon|8|src=10.1.2.3 dst=185.220.101.1 request=http://evil.test/c2"
+    cef = "CEF:0|V|P|1|sig|Tor beacon|8|src=10.1.2.3 dst=198.51.100.20 request=http://evil.test/c2"
     data = crack_web.post("/api/alert", json={"text": cef}).json()
     assert data["alert"]["format"] == "cef" and data["alert"]["name"] == "Tor beacon"
     by_role = {i["role"]: i for i in data["indicators"] if i["role"]}
-    assert by_role["dest_ip"]["value"] == "185[.]220[.]101[.]1"  # defanged
+    assert by_role["dest_ip"]["value"] == "198[.]51[.]100[.]20"  # defanged
     assert data["verdict"] in {"Malicious", "Suspicious", "Unknown"}
     assert data["actions"]
 

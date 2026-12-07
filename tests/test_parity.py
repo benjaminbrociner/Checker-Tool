@@ -86,14 +86,14 @@ def test_urlscan_escaping() -> None:
 
 # --- IOC extraction -------------------------------------------------------------------
 def test_extract_from_alert_text() -> None:
-    text = """Alert: user clicked hxxps://login-micros0ft[.]com/auth?u=bob from 185.220.101.1.
+    text = """Alert: user clicked hxxps://login-micros0ft[.]com/auth?u=bob from 198.51.100.20.
     Sender: ceo@acme-payments[.]co. Attachment invoice.pdf (sha256
     E3B0C44298FC1C149AFBF4C8996FB92427AE41E4649B934CA495991B7852B855). Also see evil.zip and
     report.docx; internal host 10.0.0.5. Version 1.2.3.4 is not an IOC here? (it is an IP)."""
     found = {(f.kind, f.value) for f in extract_indicators(text)}
     assert (IndicatorType.URL, "https://login-micros0ft.com/auth?u=bob") in found
     assert (IndicatorType.EMAIL, "ceo@acme-payments.co") in found
-    assert (IndicatorType.IP, "185.220.101.1") in found
+    assert (IndicatorType.IP, "198.51.100.20") in found
     assert (
         IndicatorType.HASH,
         "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",

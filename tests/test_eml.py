@@ -49,8 +49,8 @@ def test_parse_phishing_headers() -> None:
     assert s.return_path == "bounce@mailer.evil.net"
     assert s.auth.spf == "softfail" and s.auth.dmarc == "fail" and s.auth.dkim == "none"
     assert s.auth.authserv_id == "mx.google.com" and not s.auth.verified
-    assert s.sender_ip == "185.234.72.10"  # from "designates ... as permitted sender"
-    assert s.origin_ip == "91.92.240.5"  # bottom-most Received hop
+    assert s.sender_ip == "93.184.216.34"  # from "designates ... as permitted sender"
+    assert s.origin_ip == "93.184.215.14"  # bottom-most Received hop
     assert len(s.hops) == 2 and s.hops[0].by_host == "mx.google.com"
 
 
@@ -59,10 +59,10 @@ def test_parse_phishing_links_and_body() -> None:
     by_url = {link.url: link for link in s.links}
     login = by_url["https://paypa1-secure.com/login?id=victim"]
     assert login.mismatch and login.text_domain == "www.paypal.com"
-    assert by_url["https://collect.evil-cdn.net/p"].unwrapped_from == "safelinks"
+    assert by_url["https://collect.evil-cdn.example/p"].unwrapped_from == "safelinks"
     assert "https://paypa1-secure.com/post" in by_url  # form action
     assert s.has_form and s.has_html
-    assert s.remote_images == 1 and s.remote_image_hosts == ["track.evil-cdn.net"]
+    assert s.remote_images == 1 and s.remote_image_hosts == ["track.evil-cdn.example"]
     assert "alert(1)" not in s.body_preview  # script content never becomes "text"
 
 
@@ -239,9 +239,9 @@ def test_lookup_priority() -> None:
     assert cands[4].value == "paypal.help.desk@gmail.com"  # Reply-To on another domain
     assert cands[5].reason == "link with misleading text"
     ips = [c.value for c in cands if c.kind is IndicatorType.IP]
-    assert ips == ["185.234.72.10", "91.92.240.5"]
+    assert ips == ["93.184.216.34", "93.184.215.14"]
     assert kinds[-2:] == [IndicatorType.IP, IndicatorType.IP]  # relay IPs last (context)
-    assert "https://track.evil-cdn.net/pixel.gif?u=victim" not in {c.value for c in cands}
+    assert "https://track.evil-cdn.example/pixel.gif?u=victim" not in {c.value for c in cands}
 
 
 # --- whole-email verdicts ------------------------------------------------------

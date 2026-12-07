@@ -15,9 +15,9 @@ PHISH_HTML = """\
 <p>Dear customer, your account is limited.</p>
 <p><a href="https://paypa1-secure.com/login?id=victim">https://www.paypal.com/signin</a></p>
 <p><a href="https://nam02.safelinks.protection.outlook.com/?url=\
-https%3A%2F%2Fcollect.evil-cdn.net%2Fp&amp;data=x">Review activity</a></p>
+https%3A%2F%2Fcollect.evil-cdn.example%2Fp&amp;data=x">Review activity</a></p>
 <form action="https://paypa1-secure.com/post"><input name="password"></form>
-<img src="https://track.evil-cdn.net/pixel.gif?u=victim" width="1" height="1">
+<img src="https://track.evil-cdn.example/pixel.gif?u=victim" width="1" height="1">
 <img src="cid:logo123">
 <script>alert(1)</script>
 </body></html>
@@ -27,16 +27,16 @@ https%3A%2F%2Fcollect.evil-cdn.net%2Fp&amp;data=x">Review activity</a></p>
 def phishing_email() -> bytes:
     msg = EmailMessage()
     msg["Received"] = (
-        "from mail.paypa1-secure.com (mail.paypa1-secure.com [185.234.72.10]) "
+        "from mail.paypa1-secure.com (mail.paypa1-secure.com [93.184.216.34]) "
         "by mx.google.com with ESMTPS id abc; Mon, 16 Nov 2026 09:00:02 +0000"
     )
     msg["Received"] = (
-        "from [10.0.0.5] (unknown [91.92.240.5]) by mail.paypa1-secure.com; "
+        "from [10.0.0.5] (unknown [93.184.215.14]) by mail.paypa1-secure.com; "
         "Mon, 16 Nov 2026 09:00:00 +0000"
     )
     msg["Authentication-Results"] = (
         "mx.google.com; dkim=none; spf=softfail (google.com: domain of transitioning "
-        "bounce@mailer.evil.net does not designate 185.234.72.10 as permitted sender) "
+        "bounce@mailer.evil.net does not designate 93.184.216.34 as permitted sender) "
         "smtp.mailfrom=bounce@mailer.evil.net; dmarc=fail (p=NONE sp=NONE dis=NONE) "
         "header.from=paypa1-secure.com"
     )

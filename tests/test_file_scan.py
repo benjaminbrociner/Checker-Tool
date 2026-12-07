@@ -111,7 +111,7 @@ async def test_iocs_inside_are_looked_up_offline_mode_skips(make_pipeline: MakeP
     pipeline = make_pipeline([intel()])
     report = await pipeline.scan_file(fs.malicious_bat(), filename="u.bat", lookups=False)
     urls = [c.indicator.value for c in report.children if c.indicator.type is IndicatorType.URL]
-    assert "https://stage2.evil-cdn.net/a.ps1" in urls
+    assert "https://stage2.evil-cdn.example/a.ps1" in urls
     hash_check = next(c for c in report.checks if c.source == "HashIntel")
     assert hash_check.status is CheckStatus.SKIPPED
     assert any("Offline mode" in n for n in report.notes)
@@ -156,7 +156,7 @@ async def test_output_is_defanged_and_names_readable(make_pipeline: MakePipeline
     out = report_to_dict(report)
     text = json.dumps(out)
     assert out["indicator"]["value"] == "Invoice.pdf.bat"
-    assert "https://stage2" not in text and "hxxps://stage2[.]evil-cdn[.]net" in text
+    assert "https://stage2" not in text and "hxxps://stage2[.]evil-cdn[.]example" in text
     assert out["file"]["code_preview"] and "\n" in out["file"]["code_preview"]
     assert out["file"]["sha256"] == sha256(fs.malicious_bat())
 

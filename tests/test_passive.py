@@ -96,13 +96,13 @@ async def test_eml_scan_never_contacts_anything_in_the_email(
     email_hosts = [
         "paypa1-secure.com",
         "mail.paypa1-secure.com",
-        "collect.evil-cdn.net",
-        "track.evil-cdn.net",  # tracking pixel
+        "collect.evil-cdn.example",
+        "track.evil-cdn.example",  # tracking pixel
         "nam02.safelinks.protection.outlook.com",
         "mailer.evil.net",
         "gmail.com",
-        "185.234.72.10",
-        "91.92.240.5",
+        "93.184.216.34",
+        "93.184.215.14",
     ]
     target_routes = [api.route(host=h).respond(200) for h in email_hosts]
 

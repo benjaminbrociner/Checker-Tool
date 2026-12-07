@@ -129,7 +129,7 @@ async def test_vt_few_engines_do_not_vouch(
 # --- AbuseIPDB ---------------------------------------------------------------
 def abuse_payload(score: int, **extra: Any) -> dict[str, Any]:
     data = {
-        "ipAddress": "185.220.101.1",
+        "ipAddress": "198.51.100.20",
         "abuseConfidenceScore": score,
         "totalReports": 321,
         "numDistinctUsers": 45,
@@ -146,10 +146,10 @@ def abuse_payload(score: int, **extra: Any) -> dict[str, Any]:
 
 async def test_abuseipdb_high_score(api: respx.MockRouter, make_checker: MakeChecker) -> None:
     route = api.get(CHECK_URL).respond(200, json=abuse_payload(100, isTor=True))
-    result = await make_checker(AbuseIPDBChecker).check(detect("185.220.101.1"))
+    result = await make_checker(AbuseIPDBChecker).check(detect("198.51.100.20"))
     request = route.calls.last.request
     assert request.headers["Key"] == "abuseipdb-test-key"
-    assert request.url.params["ipAddress"] == "185.220.101.1"
+    assert request.url.params["ipAddress"] == "198.51.100.20"
     assert request.url.params["maxAgeInDays"] == "90"
     assert ids(result) == {"abuseipdb.abuse_confidence", "abuseipdb.tor_node"}
     assert result.signals[0].strength == 1.0
