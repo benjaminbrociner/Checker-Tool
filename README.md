@@ -13,7 +13,7 @@ You can use it three ways:
 - **JSON / exports**: `--json` for SIEM/SOAR pipelines; `--format md|csv|stix` for tickets,
   IOC lists and threat-intel platforms
 
-> **Status: Phase 4 (in progress).** URL, domain, IP, hash and email-address checks, `.eml`
+> **Status: active development.** URL, domain, IP, hash and email-address checks, `.eml`
 > analysis, sandboxed static file analysis, the HUD, **offline decrypt & credential recovery**
 > (unlock password-protected files, crack hashes), an **offline decode/deobfuscation lab**,
 > **SIEM/SOAR alert intake**, **defensive exports** (blocklists, Suricata rules, ATT&CK layers)
@@ -24,7 +24,8 @@ You can use it three ways:
 ## Quick start
 
 ```bash
-cd ~/Checker-Tool
+git clone https://github.com/benjaminbrociner/Checker-Tool.git
+cd Checker-Tool
 ./scripts/setup.sh          # venv + dependencies + .env + app-menu entry
 nano .env                   # paste your API keys (see below)
 sudo apt install bubblewrap # sandbox for file analysis (preinstalled on most Ubuntu desktops)
@@ -77,14 +78,15 @@ To get an `.eml`: Outlook → *File → Save As* (or drag the message to a folde
 
 ## API keys
 
-All three keys used in Phase 1 are **free**. Put them in `.env`. Don't paste keys into chats,
-tickets or commits.
+All four keys are **free** (urlscan.io's is optional). Put them in `.env`. Don't paste keys
+into chats, tickets or commits.
 
 | Key (`.env`) | Service | Get it | Free tier | Used for |
 |---|---|---|---|---|
 | `VT_API_KEY` | VirusTotal | [virustotal.com](https://www.virustotal.com/gui/join-us) → profile → *API key* | **4 lookups/min, 500/day** | URLs, domains, IPs, hashes |
 | `ABUSEIPDB_API_KEY` | AbuseIPDB | [abuseipdb.com/register](https://www.abuseipdb.com/register) → *Account → API* | **1,000 checks/day** | IPs |
 | `ABUSECH_AUTH_KEY` | abuse.ch (URLhaus + MalwareBazaar + **ThreatFox**) | [auth.abuse.ch](https://auth.abuse.ch/) | Free (fair use) | URLs, hosts, hashes, IOC database |
+| `URLSCAN_API_KEY` (optional) | urlscan.io | [urlscan.io](https://urlscan.io/) → free account → API key | search works without a key; a key raises the quota | existing scans of a host/IP (search only); required for the opt-in `submit` |
 
 Keyless:
 
@@ -103,9 +105,8 @@ Keyless:
   commercial products or business workflows, and forbid multiple accounts to raise quotas. A
   company SOC should use VT Premium or check with VirusTotal.
 - abuse.ch has required an `Auth-Key` header since mid-2025. Requests without one fail.
-- Planned for later phases: urlscan.io (free account; search only, never public submissions),
-  Google Safe Browsing (free but **non-commercial**; the commercial option is Google Web Risk),
-  and GreyNoise Community (free with low limits; confirm current limits when integrating).
+- Possible future sources: Google Safe Browsing (free but **non-commercial**; the commercial
+  option is Google Web Risk) and GreyNoise Community (free with low limits).
 
 Run `checker sources` (or look at the pills in the HUD header) to see which sources are active.
 Run `checker doctor` for a one-screen health check of a new install: which file-analysis sandbox
@@ -119,7 +120,7 @@ are installed, and whether the data directory is writable. It contacts nothing.
 ```bash
 source .venv/bin/activate
 checker scan 'hxxps://login-example[.]com/verify'      # defanged input is fine
-checker scan 185.220.101.1
+checker scan 8.8.8.8
 checker scan 44d88612fea8a8f36de82e1278abb02f --json
 checker scan example.com --type url                    # skip auto-detection
 checker scan 1.2.3.4 --no-cache                        # ignore cached answers
@@ -128,6 +129,7 @@ checker scan-eml suspicious.eml                         # analyze an email file
 checker scan-eml suspicious.eml --offline               # ...without looking anything up
 checker scan-file invoice.zip                          # static analysis in the sandbox
 checker scan-file payload.exe --offline                # ...hash lookups skipped too
+checker scan-file sample.7z -p Acme2026                # try this archive password first
 checker scan-bulk alert.txt                            # every indicator in a text file
 pbpaste | checker scan-bulk - --format csv             # ...or from stdin, as CSV
 checker scan evil.example --format md                  # ticket-ready Markdown
@@ -177,7 +179,8 @@ subdomains), firewall connections (IPs), proxy requests (URL host + path) and pr
 Splunk, Elastic, Sentinel, QRadar… Rule ids are stable for the same IOC set. `yara` emits a
 `hash`-module rule matching the exact flagged samples (MD5/SHA-1/SHA-256).
 
-**TLP marking:** `--tlp clear|green|amber|amber+strict|red` (or `CHECKER_TLP` as the default,
+**TLP marking:** `--tlp clear|green|amber|amber+strict|red` on `scan`, `scan-eml` and
+`scan-file` (or `CHECKER_TLP` as the default,
 or the HUD's TLP selector next to the export buttons) stamps exports: STIX objects get the
 standard TLP `object_marking_refs` (AMBER+STRICT → the AMBER marking plus a `tlp:amber+strict`
 label), Markdown gets a header, rules/blocklists a comment, Sigma a `tlp.*` tag.
@@ -233,9 +236,11 @@ list and known-legitimate exceptions are in `scoring.yaml` (`params.lookalike`).
 
 ### Email files (`.eml`)
 
-The file is parsed **offline**, in memory. It's never written to disk, and it's never
-rendered or executed. HTML is only tokenized to pull links out, and attachments are only
-hashed.
+The file is parsed **offline**, in memory, inside the [sandbox](#the-sandbox). It's never
+written to disk, and it's never rendered or executed. HTML is only tokenized to pull links
+out. Attachments are hashed and get the full [static file analysis](#file-analysis) in the
+same sandboxed pass (never executed). If no sandbox is available, headers and structure are
+parsed in a restricted subprocess and attachments are only hashed (the report says so).
 
 | Area | What's checked |
 |---|---|
@@ -280,7 +285,7 @@ parsed **only inside a sandbox**.
 | **Shortcuts** (`.lnk`) | The real command line (including whitespace-padded arguments hidden from the Properties dialog), the target, and document icons used as disguise |
 | **HTML / SVG** | HTML smuggling: the embedded payload is decoded and analyzed. Also password forms (and where they send data), obfuscated JavaScript, redirects, scripts in SVG images. |
 | **OneNote** (`.one`) | Embedded files are extracted and analyzed; pasted pictures (the fake "double-click to open" button) are counted but not treated as payloads. File names referenced in the notebook (`invoice.hta`) are listed. |
-| **Archives** (zip, 7z, gzip, tar) | Unpacked in memory and each item analyzed. Encrypted archives are tried with `infected`/`malware`/`virus` and with passwords quoted in the email they came with. An item that's too large, corrupt or uses an unsupported method (Deflate64) is listed and flagged, and the rest of the archive is still analyzed. Corrupt 7z files aren't mistaken for encrypted ones. Multi-member `.gz` files are read in full. RAR, ISO and CAB are hashed and flagged but not opened. |
+| **Archives** (zip, 7z, gzip, tar) | Unpacked in memory and each item analyzed. Encrypted archives are tried with a password you supply (`scan-file -p`, or the HUD's *Archive password* field), passwords quoted in the email they came with, and `infected`/`malware`/`virus`. An item that's too large, corrupt or uses an unsupported method (Deflate64) is listed and flagged, and the rest of the archive is still analyzed. Corrupt 7z files aren't mistaken for encrypted ones. Multi-member `.gz` files are read in full. RAR, ISO and CAB are hashed and flagged but not opened. |
 | **Everything** | YARA (bundled rules + YARA Forge), file names (`invoice.pdf.exe`, bidi tricks, a type that doesn't match the extension), URLs/IPs inside (looked up, never visited) |
 
 **Verdict.** A file is **Clean only when its hash is known-clean** (VirusTotal, 10+ engines).
@@ -298,7 +303,7 @@ itself. Each file goes to a separate worker process:
 | Your files | only system libraries and the Python environment, read-only. **No home directory, so no `.env` or API keys** | only the image |
 | Environment | emptied (`--clearenv`) | only two limit settings |
 | Writes | private throwaway `/tmp`; the worker can't create files (`RLIMIT_FSIZE=0`) | read-only root, small `noexec` tmpfs |
-| Limits | 1 GB memory, CPU time, few file handles, set by the worker itself before reading input, irreversibly; 60 s wall-clock kill | the same, plus memory/PID/CPU caps |
+| Limits | 1 GB memory, CPU time, few file handles, set by the worker itself before reading input, irreversibly; partial results after `CHECKER_SANDBOX_TIMEOUT` (60 s), hard kill 15 s later | the same, plus memory/PID/CPU caps |
 | Output | ≤ 4 MB, strictly schema-validated; treated as untrusted and sanitized like third-party data | same |
 
 Unpacking limits: 2 nesting levels, 200 items, 50 MB per item, 200 MB in total, 100:1
@@ -392,7 +397,8 @@ against a live service (so no Hydra-style brute-forcing of targets — that woul
 **Crack hashes** (HUD *Decrypt → Crack hashes*, or `checker crack-hash <hashes>`):
 
 - **MD5, SHA-1/224/256/384/512 and NTLM** are built in (NTLM dumps in `user:rid:lm:ntlm:::`
-  form are understood). A hash is just data, so this runs in-process and contacts nothing.
+  form are understood, and the account name is kept; accounts sharing a hash are all reported).
+  A hash is just data, so this runs in-process and contacts nothing.
 
 ### Optional add-ons
 
@@ -401,7 +407,7 @@ exact one-line install command next to each, so you can enable one and reopen th
 
 | Add-on | Adds | Install |
 |---|---|---|
-| **John the Ripper** | slow/salted hashes (bcrypt, sha512crypt, …), PDF/RAR, `*2john` extraction | `sudo apt install john` |
+| **John the Ripper** | slow/salted hashes (bcrypt, sha512crypt, md5crypt, …) | `sudo apt install john` |
 | **pyzipper** | AES-encrypted ZIPs (ZipCrypto already works) | `python -m pip install pyzipper` |
 | **pikepdf** | encrypted PDFs | `python -m pip install pikepdf` |
 
@@ -491,18 +497,19 @@ What the tool deliberately does **not** do: contact the target directly, or try 
 contact "untraceable." Hiding *who* looked doesn't hide *that* someone looked, so it wouldn't help;
 and attribution-evasion for active probing isn't what a defensive triage tool should be.
 
-- **DNS (Phase 2)** goes through Cloudflare's DNS-over-HTTPS resolver. The domain's own
+- **DNS** goes through Cloudflare's DNS-over-HTTPS resolver. The domain's own
   nameserver at most sees a routine MX/TXT query from Cloudflare, the same lookup every mail
   server makes, and never our IP.
-- **`.eml` files (Phase 2)** are parsed offline. Links, tracking pixels, remote images and
-  attachments are never loaded or opened. Only the extracted values are looked up, and
+- **`.eml` files** are parsed offline. Links, tracking pixels and remote images are never
+  loaded, and attachments are never executed (only parsed, inside the sandbox). Only the
+  extracted values are looked up, and
   offline mode skips even that. `test_passive.py` scans a phishing sample and fails if any
   host from the email is contacted.
 - `checker update-lists` is the only command that downloads anything other than lookups. It
   fetches the disposable-domain list from GitHub (its own egress allowlist), validates it, and
   never runs during a scan.
-- **Future:** TLS certificate details will come from Certificate Transparency logs (crt.sh),
-  never from a handshake with the target.
+- **TLS certificates** come from Certificate Transparency logs (crt.sh), never from a
+  handshake with the target.
 
 ## Security design
 
@@ -515,11 +522,11 @@ Checker-Tool handles hostile input, so it is built to resist abuse:
 | SSRF | The tool never fetches user-supplied URLs. HTTP redirects are off. RDAP follows a few redirects, https only. |
 | Malicious API responses | Response size is capped (5 MB). JSON shapes are validated. Control and bidi characters are stripped. Terminal output never interprets markup. |
 | XSS in the HUD | Strict CSP (no inline script), `textContent`-only rendering, and data is sanitized and defanged server-side. |
-| CSRF / DNS rebinding against the local server | Binds to `127.0.0.1` only. A Host-header allowlist and a required custom header plus Origin check on state-changing calls. Refuses non-loopback binding unless `CHECKER_ALLOW_REMOTE=true`. |
+| CSRF / DNS rebinding against the local server | Binds to `127.0.0.1` by default and refuses any non-loopback address unless `CHECKER_ALLOW_REMOTE=true`. A Host-header allowlist and a required custom header plus Origin check on state-changing calls. The Docker image keeps the loopback default; `docker compose` binds `0.0.0.0` *inside* the container and publishes the port on the host's `127.0.0.1` only (see [Docker](#docker)). |
 | Secret leakage | Keys are kept as `SecretStr`. Logs scrub key values and `?key=` query params. httpx request logging is muted. `.env` is 0600 and git-ignored. |
 | Quota burn | Local per-source rate guard (VT: 4/min). The SQLite cache (TTL per source) never caches errors. |
 | Local data exposure | Cache and history DB in `~/.local/share/checker-tool` with directory 0700 and file 0600. Cache keys are hashed. History stores defanged reports. |
-| Malicious `.eml` | Size-capped (25 MB) while streaming the upload. Kept in memory only. Caps on MIME parts, links, hops and text. Deep nesting is rejected. HTML is tokenized, never rendered. Attachments are hashed, never saved or opened. The HUD shows the body as plain text. The upload is raw bytes with no multipart parser, and needs the anti-CSRF header. |
+| Malicious `.eml` | Size-capped (25 MB) while streaming the upload. Kept in memory only. Parsed in the sandbox (or, without one, a restricted subprocess). Caps on MIME parts, links, hops and text. Deep nesting is rejected. HTML is tokenized, never rendered. Attachments are hashed and statically analyzed in the sandbox, never saved to disk or executed. The HUD shows the body as plain text. The upload is raw bytes with no multipart parser, and needs the anti-CSRF header. |
 | "Trojan Source" | No literal bidi control characters in the code; a test enforces it. File names shown in reports have them stripped. |
 | Hostile files | Parsed only in the sandbox (above). Never executed, never uploaded, never written to disk by the app. Hashed in memory. |
 | Offline-only cracking | Decrypt/credential recovery works only on artifacts already in hand: no online brute-forcing, no contact with any target (a test asserts no sockets are opened). Encrypted containers are parsed in the sandbox. Add-ons run locally. |
@@ -546,7 +553,7 @@ input ─► detect.py (refang → validate → type) ─► pipeline.py ─┬�
 
 ```
 src/checker/
-├── cli.py               Typer CLI (scan, scan-eml, update-lists, sources, clear-cache, app)
+├── cli.py               Typer CLI (scan, scan-eml, scan-file, scan-bulk, crack, decode, alert, …)
 ├── config.py            Settings from env/.env (pydantic-settings)
 ├── models.py            Indicator, Signal, CheckResult, Report
 ├── detect.py            refang, validation, type detection, normalization
@@ -566,9 +573,15 @@ src/checker/
 ├── filetypes.py         type detection from content (magic bytes)
 ├── aggregate.py         rolls extracted-indicator reports into one check
 ├── checkers/            one module per source (auto-discovered)
-├── report/              serialize.py (output dict), text.py (rich)
+├── report/              serialize.py (output dict), text.py (rich), export.py (md/csv/stix),
+│                        defensive.py (blocklist/Suricata/ATT&CK), hunting.py (Sigma/YARA)
+├── alerts/              SIEM/SOAR alert parsing (JSON/CEF/LEEF/syslog) and triage
+├── crack/               offline archive unlock + hash cracking (John add-on)
+├── decode/              decode/deobfuscation lab
+├── active/              opt-in urlscan.io submission (off by default)
+├── addons.py, doctor.py optional-tool registry, `checker doctor` self-check
 ├── web/                 app.py (FastAPI), launcher.py (checker-app), static/ (HUD)
-└── data/                scoring.yaml (default profile), disposable_domains.txt (bundled list)
+└── data/                scoring.yaml, disposable_domains.txt, bundled YARA rules, wordlist
 ```
 
 ### Adding a data source
@@ -590,7 +603,7 @@ The pipeline, scoring, CLI and HUD need no changes. Discovery is automatic.
 ## Development
 
 ```bash
-.venv/bin/pytest                 # 330+ tests; all HTTP mocked (respx), no live calls
+.venv/bin/pytest                 # 555 tests; all HTTP mocked (respx), no live calls
 .venv/bin/ruff check src tests   # lint
 .venv/bin/ruff format src tests  # format
 .venv/bin/mypy src               # strict type checking
@@ -608,6 +621,22 @@ docker compose run --rm checker checker scan 8.8.8.8 --json
 
 The container runs as a non-root user (uid 10001) with a read-only root filesystem, all
 capabilities dropped, `no-new-privileges`, and memory/PID limits. Keys come from `.env`.
+
+**The HUD has no login.** The image itself listens on the container's loopback only, so a
+plain `docker run -p 8765:8765 checker-tool` exposes nothing (and serves nothing). Compose
+opts in with `CHECKER_WEB_HOST=0.0.0.0` / `CHECKER_ALLOW_REMOTE=true` *inside* the container
+and publishes the port on the host's `127.0.0.1` only. Without compose, do the same
+explicitly and always bind the published port to loopback:
+
+```bash
+docker build -t checker-tool .
+docker run --rm -p 127.0.0.1:8765:8765 --env-file .env \
+  -e CHECKER_WEB_HOST=0.0.0.0 -e CHECKER_ALLOW_REMOTE=true checker-tool
+docker run --rm --env-file .env checker-tool checker scan 8.8.8.8 --json   # CLI only
+```
+
+Never publish it as `-p 8765:8765` (all host interfaces) unless an authenticating proxy is in
+front of it.
 
 ## Configuration reference
 
@@ -683,12 +712,12 @@ See [`.env.example`](.env.example). Highlights:
 3. ✅ **Files:** static analysis (Office, PDF, PE, scripts, LNK, HTML, OneNote, archives,
    YARA) in a bubblewrap/Docker sandbox; email attachments analyzed in full
 4. 🚧 **Tier-3 toolkit:** ✅ offline decrypt & credential recovery (archive/Office/PDF unlock,
-   hash workbench, John/pyzipper/pikepdf add-ons); ✅ decode/deobfuscation lab; ✅ add-on
-   registry (capa, FLOSS, ClamAV, exiftool, GeoIP, hashcat, SpamAssassin, PCAP, Volatility —
-   install cards in the UI); ✅ SIEM/SOAR alert intake (JSON/CEF/LEEF/syslog → triage); then
-   ✅ blocklist / Suricata / ATT&CK-Navigator / Sigma / YARA exports with TLP marking; ✅ local
-   "seen before" correlation; ✅ passive enrichment sources (ThreatFox
-   IOC database, crt.sh Certificate Transparency); then those tools' execution and more enrichment
+   hash workbench, John/pyzipper/pikepdf add-ons with install cards in the UI); ✅
+   decode/deobfuscation lab; ✅ SIEM/SOAR alert intake (JSON/CEF/LEEF/syslog → triage); ✅
+   blocklist / Suricata / ATT&CK-Navigator / Sigma / YARA exports with TLP marking; ✅ local
+   "seen before" correlation; ✅ passive enrichment sources (ThreatFox IOC database, crt.sh
+   Certificate Transparency). Planned: more offline tools run in the sandbox (e.g. capa, FLOSS,
+   ClamAV, ExifTool), PCAP and memory-image triage, offline GeoIP/ASN enrichment
 5. Hardened multi-user web deployment (auth, uploads)
 6. Optional AI summary (explains evidence only; never sets the verdict)
 7. SIEM integration: auto-enrich indicators from alerts
