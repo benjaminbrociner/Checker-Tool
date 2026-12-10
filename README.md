@@ -1,5 +1,7 @@
 # Checker-Tool
 
+[![CI](https://github.com/benjaminbrociner/Checker-Tool/actions/workflows/ci.yml/badge.svg)](https://github.com/benjaminbrociner/Checker-Tool/actions/workflows/ci.yml) ![license: MIT](https://img.shields.io/badge/license-MIT-green) ![python: 3.12+](https://img.shields.io/badge/python-3.12+-blue)
+
 Threat triage for SOC analysts. Paste a URL, domain, IP, email address or file hash, or drop
 in a suspicious email (`.eml`) or file, and get a **risk score**, a **verdict** (Clean / Suspicious / Malicious / Unknown) and **the evidence
 behind it**. Every signal shows its source and how much it moved the score. It never claims
